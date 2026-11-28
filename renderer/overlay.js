@@ -223,8 +223,11 @@ function showTypingIndicator() {
   bubble.dataset.role = 'ai';
   bubble.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div>';
   appendToChat(bubble);
-  chatMessages.scrollTop = chatMessages.scrollHeight;
   typingBubble = bubble;
+
+  const toBottom = () => { chatMessages.scrollTop = chatMessages.scrollHeight; };
+  requestAnimationFrame(() => requestAnimationFrame(toBottom));
+  setTimeout(toBottom, 300);
 }
 
 chatForm.addEventListener('submit', async (e) => {

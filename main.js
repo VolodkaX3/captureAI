@@ -182,6 +182,7 @@ ipcMain.on('hide-overlay', () => {
 
 // screenshot
 function updateScreenshotWinPosition() {
+  if (!screenshotWin || screenshotWin.isDestroyed()) return;
   const [x, y] = screenshotWin.getPosition();
   const [width, height] = screenshotWin.getSize();
   const data = {x, y, width, height};
@@ -253,16 +254,21 @@ ipcMain.on("make-screenshot", () => {
   screenshotWin.loadFile("./renderer/screenshot_wrapper/index.html");
   // screenshotWin.webContents.openDevTools();
 
-  screenshotWin.once("ready-to-show", async () => {
+  const win = screenshotWin;
+
+  win.once("ready-to-show", async () => {
     overlayWindow.hide();
-    overlayWindow.once("hide", async () => {
-      const capture = await desktopCapture();
-      workingImage = capture.img;
-      lastCaptureDataUrl = capture.htmlDataUrl;
-      screenshotWin.show();
-      screenshotWin.webContents.send("screenshot-capture", capture.htmlDataUrl);
-    })
-  })
+    await new Promise(r => setTimeout(r, 150));
+
+    const capture = await desktopCapture();
+
+    if (!capture || win.isDestroyed() || screenshotWin !== win) return;
+
+    workingImage = capture.img;
+    lastCaptureDataUrl = capture.htmlDataUrl;
+    win.show();
+    win.webContents.send("screenshot-capture", capture.htmlDataUrl);
+  });
 
   screenshotWin.on("close", event => {
     updateScreenshotWinPosition();
