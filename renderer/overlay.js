@@ -223,22 +223,71 @@ function showTypingIndicator() {
   chatMessages.scrollTop = chatMessages.scrollHeight;
 }
 
-chatForm.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const text = chatInput.value.trim();
-  if (!text) return;
-  addChatMessage(text, 'user');
-  chatInput.value = '';
-  showTypingIndicator();
-  window.api.sendMessageToAI(text);
-  //
-  // const reply = await window.api.sendChatMessage(text);
-  // addChatMessage(reply, 'ai');
+// прикрепление фото
+const attachFile = document.getElementById("attach-file");
+const attachPreview = document.getElementById("attach-preview");
+const attachThumb = document.getElementById("attach-thumb");
+const MAX_IMAGE_SIZE = 4 * 1024 * 1024;
+let attachedImage = null; // data URL
+
+function clearAttach() {
+  attachedImage = null;
+  attachFile.value = "";
+  attachThumb.removeAttribute("src");
+  attachPreview.hidden = true;
+}
+
+document.getElementById("btn-attach").addEventListener("click", () => attachFile.click());
+document.getElementById("attach-remove").addEventListener("click", clearAttach);
+
+attachFile.addEventListener("change", () => {
+  const file = attachFile.files[0];
+  if (!file) return;
+  if (file.size > MAX_IMAGE_SIZE) {
+    clearAttach();
+    renderMessage("Your photo is bigger than 4 MB", "ai");
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    attachedImage = reader.result;
+    attachThumb.src = attachedImage;
+    attachPreview.hidden = false;
+    chatInput.focus();
+  };
+  reader.readAsDataURL(file);
 });
 
-window.api.onReplyFromAI(data => {
-  addChatMessage(data, "ai");
-})
+document.getElementById("btn-chat-shot").addEventListener("click", () => window.api.makeScreenshot());
+
+document.getElementById("btn-new-chat").addEventListener("click", () => {
+  if (typingBubble || streamBubble) return;
+  window.api.newChat();
+  chatLog = [];
+  saveChatLog();
+  chatMessages.replaceChildren();
+  chatEmptyState.style.display = "";
+  clearAttach();
+});
+
+chatForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const image = attachedImage;
+  const text = chatInput.value.trim() || (image ? "What's in this photo?" : "");
+  if (!text) return;
+
+  const bubble = addChatMessage(text, 'user');
+  if (image) {
+    const img = document.createElement("img");
+    img.src = image;
+    bubble.prepend(img);
+  }
+
+  chatInput.value = '';
+  clearAttach();
+  showTypingIndicator();
+  window.api.sendMessageToAI({ text, image });
+});
 
 // текст дописывается по мере прихода
 let streamBubble = null;

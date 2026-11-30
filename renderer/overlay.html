@@ -24,10 +24,32 @@
 
           <div id="chat-messages" class="chat-messages"></div>
           <form id="chat-form" class="chat-form">
-            <input id="chat-input" type="text" placeholder="Type your message:" autocomplete="off" />
-            <button type="submit" class="chat-send-btn">SEND</button>
+            <div id="attach-preview" hidden>
+              <img id="attach-thumb" alt="">
+              <button type="button" id="attach-remove" title="Delete photo">✕</button>
+            </div>
+            <input id="chat-input" type="text" placeholder="Ask something…" autocomplete="off" />
+            <div class="chat-tools">
+              <button type="button" class="tool-btn" id="btn-attach">
+                <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.5"/><path d="M21 16l-5-5-9 9"/></svg>
+                Photo
+              </button>
+              <button type="button" class="tool-btn" id="btn-chat-shot">
+                <svg viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/></svg>
+                Shot
+              </button>
+              <button type="button" class="tool-btn" id="btn-new-chat">
+                <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                New Chat
+              </button>
+              <button type="submit" class="chat-send-btn" title="Send">
+                <svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+              </button>
+            </div>
+            <input type="file" id="attach-file" accept="image/png,image/jpeg,image/webp" hidden>
           </form>
         </div>
+        
           <!-- панель кнопки info-->
       <div id="info-panel" class="hidden">
         <div class="settings-header">

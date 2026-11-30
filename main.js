@@ -340,7 +340,13 @@ function sleep(ms) {
 }
 
 async function getResponse(userMessage, modelCfg, onChunk) {
-  const userMsg = { role: "user", parts: [{ text: userMessage }] };
+  const { text: prompt, image } = userMessage;
+  const parts = [{ text: prompt }];
+  if (image) {
+    const [meta, base64] = image.split(",");
+    parts.push({ inlineData: { mimeType: meta.slice(5, meta.indexOf(";")), data: base64 } });
+  }
+  const userMsg = { role: "user", parts };
   const stream = await ai.models.generateContentStream({
     model: modelCfg.name,
     contents: [...history, userMsg],
