@@ -1,5 +1,4 @@
 import hljs from "../node_modules/@highlightjs/cdn-assets/es/highlight.min.js";
-import { createLayout } from "https://cdn.jsdelivr.net/npm/animejs@4.5.0/+esm";
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     window.api.hideOverlay();
@@ -94,19 +93,15 @@ const chatInput = document.getElementById("chat-input");
 
 const chatEmptyState = document.getElementById('chat-empty-state');
 
-const messagesLayout = createLayout(chatMessages, {
-  duration: 220,
-  ease: "outQuad",
-  enterFrom: {
-    transform: "translateY(16px) scale(.96)",
-    opacity: 0,
-    duration: 280,
-    ease: "out(3)"
-  }
-});
-
 function appendToChat(node) {
-  messagesLayout.update(({ root }) => { root.appendChild(node); });
+  chatMessages.appendChild(node);
+  node.animate(
+    [
+      { opacity: 0, transform: "translateY(8px) scale(.96)" },
+      { opacity: 1, transform: "none" }
+    ],
+    { duration: 220, easing: "ease-out" }
+  );
   return node;
 }
 
@@ -225,9 +220,7 @@ function showTypingIndicator() {
   appendToChat(bubble);
   typingBubble = bubble;
 
-  const toBottom = () => { chatMessages.scrollTop = chatMessages.scrollHeight; };
-  requestAnimationFrame(() => requestAnimationFrame(toBottom));
-  setTimeout(toBottom, 300);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
 }
 
 chatForm.addEventListener('submit', async (e) => {
