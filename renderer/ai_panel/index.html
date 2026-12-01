@@ -2,39 +2,37 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <link rel="stylesheet" href="../overlay.css">
     <link rel="stylesheet" href="ai_panel.css">
     <title>AI</title>
 </head>
 <body>
-    <div id="stage">
-        <canvas id="scene"></canvas>
-    </div>
-
-    <div id="front">
-        <div class="tint"></div>
-        <div class="top-row">
-            <button class="round-btn" id="additional-btn" title="Additional">
-                <svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M5 9l7 7 7-7"></path>
-                </svg>
+    <div id="chat-panel">
+        <div class="settings-header top-row">
+            <button class="top-btn round" id="additional-btn" title="Settings">
+                <svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg>
             </button>
-            <button class="pill-btn" id="download-btn" title="Download">
-                <img src="imgsp/download_icon_new.png" alt="Download">
+            <button class="top-btn pill" id="download-btn" title="Загрузить фото">
+                <img src="imgsp/download_icon_new.png" alt="">
             </button>
+            <button class="icon-btn small" id="close-btn" title="Close">✕</button>
         </div>
         <div class="menu" id="additional-menu" hidden></div>
-        <div class="row">
-            <div class="search">
-                <svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.4" stroke-linecap="round">
-                    <circle cx="10.5" cy="10.5" r="6.5"></circle>
-                    <path d="M15.5 15.5L21 21"></path>
-                </svg>
-                <span>Search</span>
+
+        <div id="chat-messages" class="chat-messages"></div>
+
+        <form id="chat-form" class="chat-form">
+            <div id="attach-preview" hidden>
+                <img id="attach-thumb" alt="">
+                <button type="button" id="attach-remove" title="Delete photo">✕</button>
             </div>
-            <button class="send" id="send-btn" title="Send">
-                <img src="../screenshot_wrapper/imgs/SendButton.png" alt="Send">
-            </button>
-        </div>
+            <div class="input-row">
+                <input id="chat-input" type="text" placeholder="Ask something…" autocomplete="off">
+                <button type="submit" class="chat-send-btn" title="Send">
+                    <img src="../screenshot_wrapper/imgs/SendButton.png" alt="">
+                </button>
+            </div>
+        </form>
     </div>
 
     <script type="module" src="ai_panel.js"></script>

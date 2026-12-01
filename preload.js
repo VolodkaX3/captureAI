@@ -22,10 +22,8 @@ contextBridge.exposeInMainWorld('api', {
 
   // AI panel
   toggleAiPanel: pos => ipcRenderer.send("toggle-ai-panel", pos),
-  aiPanelMove: pos => ipcRenderer.send("ai-panel-move", pos),
   aiPanelClose: () => ipcRenderer.send("ai-panel-close"),
-  aiPanelReady: () => ipcRenderer.send("ai-panel-ready"),
-  onAiScene: callback => ipcRenderer.on("ai-scene", (event, data) => callback(data))
+  getSelectionImage: () => ipcRenderer.invoke("get-selection-image")
 });
 
 

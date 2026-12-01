@@ -60,6 +60,18 @@ function endSelection() {
         selection.style.top = `${startY}px`;
     }
     selectionPanel.classList.remove("hidden");
+    window.api.cutSelection(selectionRect());
+}
+
+function selectionRect() {
+    return {
+        x: Math.min(startX, endX),
+        y: Math.min(startY, endY),
+        width: Math.abs(endX - startX),
+        height: Math.abs(endY - startY),
+        viewW: bg.offsetWidth,
+        viewH: bg.offsetHeight
+    };
 }
 
 clickWrapper.addEventListener("mousedown", event => {
@@ -105,14 +117,7 @@ clickWrapper.addEventListener("mouseup", event => {
 const cutBtn = document.querySelector("#cut-btn");
 
 cutBtn.addEventListener("click", async () => {
-    const png = await window.api.cutSelection({
-        x: Math.min(startX, endX),
-        y: Math.min(startY, endY),
-        width: Math.abs(endX - startX),
-        height: Math.abs(endY - startY),
-        viewW: bg.offsetWidth,
-        viewH: bg.offsetHeight
-    });
+    const png = await window.api.cutSelection(selectionRect());
     if (!png) return;
 
     try {
@@ -127,7 +132,7 @@ cutBtn.addEventListener("click", async () => {
 document.querySelector("#search-btn").addEventListener("click", () => {
     const GAP = 12;
     const SIDE_PANEL_W = 64;
-    const PANEL_W = 270;
+    const PANEL_W = 320;
     const r = selection.getBoundingClientRect();
     const border = (window.outerWidth - window.innerWidth) / 2;
     const contentX = window.screenX + border;

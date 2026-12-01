@@ -196,6 +196,7 @@ function updateScreenshotWinPosition() {
   }
   
   workingImage = null;
+  croppedImage = null;
   closeAiPanelWindow();
   screenshotWin.destroy();
   screenshotWin = null;
@@ -265,7 +266,7 @@ ipcMain.on("make-screenshot", () => {
     if (!capture || win.isDestroyed() || screenshotWin !== win) return;
 
     workingImage = capture.img;
-    lastCaptureDataUrl = capture.htmlDataUrl;
+    croppedImage = null;
     win.show();
     win.webContents.send("screenshot-capture", capture.htmlDataUrl);
   });
@@ -394,51 +395,34 @@ async function getResponseWithRetray(maxAttemptsAI, data, onChunk) {
 ipcMain.on("send-message-to-ai", async (event, data) => {
   const maxAttemptsAI = 2;
   const send = (channel, payload) => {
-    if (overlayWindow && !overlayWindow.isDestroyed()) overlayWindow.webContents.send(channel, payload);
+    if (!event.sender.isDestroyed()) event.sender.send(channel, payload);
   };
   const tail = await getResponseWithRetray(maxAttemptsAI, data, text => send("reply-chunk", text));
   send("reply-end", tail);
 })
 //!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 
-//AI-PANELKA 
-const AI_PANEL_W = 270;
-const AI_PANEL_H = 380;
-const AI_PAD = 28; // прозрачное поле вокруг панели
+//AI-PANELKA
+const AI_PANEL_W = 320;
+const AI_PANEL_H = 420;
 
 let aiPanelWin = null;
-let lastCaptureDataUrl = null;
-
-// pos — левый верхний угол ОКНА
-function clampAiWinPos(x, y) {
-  const b = screen.getPrimaryDisplay().bounds;
-  return {
-    x: Math.round(Math.max(b.x - AI_PAD, Math.min(x, b.x + b.width - AI_PANEL_W - AI_PAD))),
-    y: Math.round(Math.max(b.y - AI_PAD, Math.min(y, b.y + b.height - AI_PANEL_H - AI_PAD)))
-  };
-}
-
-function setAiWinPos(x, y) {
-  const p = clampAiWinPos(x, y);
-  aiPanelWin.setBounds({ x: p.x, y: p.y, width: AI_PANEL_W + AI_PAD * 2, height: AI_PANEL_H + AI_PAD * 2 });
-}
 
 function closeAiPanelWindow() {
   if (aiPanelWin && !aiPanelWin.isDestroyed()) aiPanelWin.destroy();
   aiPanelWin = null;
 }
 
-function createAiPanelWindow(panelX, panelY) {
-  const p = clampAiWinPos(panelX - AI_PAD, panelY - AI_PAD);
+function createAiPanelWindow(x, y) {
+  const b = screen.getPrimaryDisplay().workArea;
   const win = new BrowserWindow({
-    width: AI_PANEL_W + AI_PAD * 2,
-    height: AI_PANEL_H + AI_PAD * 2,
-    x: p.x,
-    y: p.y,
+    width: AI_PANEL_W,
+    height: AI_PANEL_H,
+    x: Math.round(Math.max(b.x, Math.min(x, b.x + b.width - AI_PANEL_W))),
+    y: Math.round(Math.max(b.y, Math.min(y, b.y + b.height - AI_PANEL_H))),
     frame: false,
-    transparent: true,
+    backgroundColor: "#00051b",
     resizable: false,
-    hasShadow: false,
     skipTaskbar: true,
     alwaysOnTop: true,
     fullscreenable: false,
@@ -452,27 +436,15 @@ function createAiPanelWindow(panelX, panelY) {
   aiPanelWin = win;
   win.setAlwaysOnTop(true, "screen-saver");
   win.setMenuBarVisibility(false);
-  //win.setContentProtection(true);
   win.loadFile(path.join(__dirname, "renderer", "ai_panel", "index.html"));
-
-  win.webContents.once("did-finish-load", () => {
-    const b = screen.getPrimaryDisplay().bounds;
-    win.webContents.send("ai-scene", {
-      dataUrl: lastCaptureDataUrl,
-      displayW: b.width,
-      displayH: b.height,
-      originX: b.x,
-      originY: b.y
-    });
-  });
+  win.once("ready-to-show", () => win.show());
   win.on("closed", () => { if (aiPanelWin === win) aiPanelWin = null; });
 }
 
-const aiPanelAlive = () => aiPanelWin && !aiPanelWin.isDestroyed();
 const isNum = n => typeof n === "number" && Number.isFinite(n);
 
 ipcMain.on("toggle-ai-panel", (event, pos) => {
-  if (aiPanelAlive()) {
+  if (aiPanelWin && !aiPanelWin.isDestroyed()) {
     closeAiPanelWindow();
     return;
   }
@@ -480,14 +452,11 @@ ipcMain.on("toggle-ai-panel", (event, pos) => {
   createAiPanelWindow(pos.x, pos.y);
 });
 
-ipcMain.on("ai-panel-ready", () => {
-  if (aiPanelAlive()) aiPanelWin.show();
-});
-
-ipcMain.on("ai-panel-move", (event, pos) => {
-  if (aiPanelAlive() && pos && isNum(pos.x) && isNum(pos.y)) setAiWinPos(pos.x, pos.y);
-});
-
 ipcMain.on("ai-panel-close", () => {
   closeAiPanelWindow();
 });
+
+// выделенный кусок экрана для поля ввода панели
+ipcMain.handle("get-selection-image", () =>
+  croppedImage ? `data:image/png;base64,${croppedImage.toString("base64")}` : null
+);

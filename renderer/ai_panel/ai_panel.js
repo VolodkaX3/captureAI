@@ -1,92 +1,4 @@
-const stage = document.getElementById("stage");
-const scene = document.getElementById("scene");
-const front = document.getElementById("front");
-
-let shot = null;      // картинка фона (кусок сделанного скриншота)
-let displayW = 1;     // размер экрана в CSS-пикселях
-let originX = 0;
-let originY = 0;
-let drawnX = null;    // последняя позиция окна, для которой рисовали кадр
-let drawnY = null;
-
-function drawScene() {
-    if (!shot) return;
-    const dpr = window.devicePixelRatio || 1;
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    const cw = Math.round(w * dpr);
-    const ch = Math.round(h * dpr);
-    if (scene.width !== cw || scene.height !== ch) {
-        scene.width = cw;
-        scene.height = ch;
-    }
-    const k = shot.naturalWidth / displayW; // пикселей скриншота в одном CSS-пикселе экрана
-    const ctx = scene.getContext("2d");
-    ctx.clearRect(0, 0, cw, ch);
-    ctx.drawImage(
-        shot,
-        (window.screenX - originX) * k, (window.screenY - originY) * k, w * k, h * k,
-        0, 0, cw, ch
-    );
-    drawnX = window.screenX;
-    drawnY = window.screenY;
-}
-
-function tick() {
-    if (window.screenX !== drawnX || window.screenY !== drawnY) drawScene();
-    requestAnimationFrame(tick);
-}
-
-window.api.onAiScene(async data => {
-    displayW = data.displayW;
-    originX = data.originX;
-    originY = data.originY;
-
-    try {
-        shot = new Image();
-        shot.src = data.dataUrl;
-        await shot.decode();
-        drawScene();
-    } catch (err) {
-        console.error("Не удалось загрузить фон панели:", err);
-    }
-
-    requestAnimationFrame(tick);
-    window.api.aiPanelReady(); // окно показывается только теперь
-});
-
-let grab = null;
-
-front.addEventListener("pointerdown", e => {
-    if (e.target.closest(".row, .top-row, .menu")) return;
-    grab = { sx: e.screenX, sy: e.screenY, wx: window.screenX, wy: window.screenY };
-    front.setPointerCapture(e.pointerId);
-    front.classList.add("dragging");
-    e.preventDefault();
-});
-
-front.addEventListener("pointermove", e => {
-    if (!grab) return;
-    window.api.aiPanelMove({
-        x: grab.wx + e.screenX - grab.sx,
-        y: grab.wy + e.screenY - grab.sy
-    });
-});
-
-function endDrag() {
-    grab = null;
-    front.classList.remove("dragging");
-}
-front.addEventListener("pointerup", endDrag);
-front.addEventListener("pointercancel", endDrag);
-
-// Esc прячет панель
-document.addEventListener("keydown", e => {
-    if (e.key === "Escape") {
-        if (!additionalMenu.hidden) setMenuOpen(false);
-        else window.api.aiPanelClose();
-    }
-});
+import { formatMarkdown } from "../markdown.js";
 
 const additionalBtn = document.getElementById("additional-btn");
 const additionalMenu = document.getElementById("additional-menu");
@@ -105,8 +17,8 @@ const menuItems = [
 ];
 
 const CHECK_SVG =
-    '<svg class="check" viewBox="0 0 24 24" fill="none">' +
-    '<path d="M4 12.5l5 5L20 6.5" stroke="#000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path>' +
+    '<svg class="check" viewBox="0 0 24 24">' +
+    '<path d="M4 12.5l5 5L20 6.5"></path>' +
     '</svg>';
 
 function renderMenu() {
@@ -143,7 +55,97 @@ document.addEventListener("pointerdown", e => {
     setMenuOpen(false);
 });
 
-downloadBtn.addEventListener("click", () => {
-    downloadBtn.classList.add("active");
-    //загрузка фото SOON
+document.getElementById("close-btn").addEventListener("click", () => window.api.aiPanelClose());
+
+// Esc закрывает меню, а потом панель
+document.addEventListener("keydown", e => {
+    if (e.key !== "Escape") return;
+    if (!additionalMenu.hidden) setMenuOpen(false);
+    else window.api.aiPanelClose();
+});
+
+// фото из выделения -> в поле ввода
+const chatForm = document.getElementById("chat-form");
+const chatInput = document.getElementById("chat-input");
+const chatMessages = document.getElementById("chat-messages");
+const sendBtn = chatForm.querySelector(".chat-send-btn");
+const attachPreview = document.getElementById("attach-preview");
+const attachThumb = document.getElementById("attach-thumb");
+let attachedImage = null; // data URL
+
+function setAttach(image) {
+    attachedImage = image;
+    if (image) attachThumb.src = image;
+    else attachThumb.removeAttribute("src");
+    attachPreview.hidden = !image;
+}
+
+downloadBtn.addEventListener("click", async () => {
+    const image = await window.api.getSelectionImage();
+    if (!image) return;
+    setAttach(image);
+    chatInput.focus();
+});
+
+document.getElementById("attach-remove").addEventListener("click", () => setAttach(null));
+
+// чат
+let replyBubble = null; // пузырь ответа, пока он печатается
+let replyText = "";
+
+function addBubble(role) {
+    const bubble = document.createElement("div");
+    bubble.className = `chat-msg ${role}`;
+    chatMessages.appendChild(bubble);
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+    return bubble;
+}
+
+chatForm.addEventListener("submit", e => {
+    e.preventDefault();
+    if (replyBubble) return; // ждём конца прошлого ответа
+    const image = attachedImage;
+    const text = chatInput.value.trim() || (image ? "What's in this photo?" : "");
+    if (!text) return;
+
+    const bubble = addBubble("user");
+    bubble.textContent = text;
+    if (image) {
+        const img = document.createElement("img");
+        img.src = image;
+        bubble.prepend(img);
+    }
+
+    chatInput.value = "";
+    setAttach(null);
+
+    replyText = "";
+    replyBubble = addBubble("ai loading");
+    replyBubble.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div>';
+    sendBtn.disabled = true;
+    window.api.sendMessageToAI({ text, image });
+});
+
+function showReply(chunk) {
+    if (!replyBubble) return;
+    replyText += chunk;
+    replyBubble.classList.remove("loading");
+    replyBubble.innerHTML = formatMarkdown(replyText);
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+window.api.onReplyChunk(showReply);
+
+window.api.onReplyEnd(tail => {
+    showReply(tail || "");
+    replyBubble = null;
+    sendBtn.disabled = false;
+});
+
+chatMessages.addEventListener("click", async e => {
+    const btn = e.target.closest(".code-copy");
+    if (!btn) return;
+    await navigator.clipboard.writeText(btn.closest(".code-block").querySelector("code").textContent);
+    btn.textContent = "Copied";
+    setTimeout(() => (btn.textContent = "Copy"), 1200);
 });
