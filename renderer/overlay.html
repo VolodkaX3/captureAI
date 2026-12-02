@@ -3,14 +3,32 @@
 <head>
   <meta charset="UTF-8">
   <link rel="stylesheet" href="overlay.css">
+  <link rel="stylesheet" href="history.css">
 </head>
 <body>
   <div id="container">
+        <div id="history-panel" class="hidden">
+          <div class="settings-header"><span>AIChat History</span></div>
+          <div id="history-label">Recent</div>
+          <div id="history-body">
+            <div id="history-end">
+              <span>This is all!</span>
+              <svg viewBox="0 0 44 24"><path d="M12 4h.01M32 3h.01M5 12c4 13 28 13 34-1"/></svg>
+            </div>
+            <div id="history-scroll">
+              <ul id="history-list"></ul>
+              <button type="button" id="history-archived" hidden></button>
+            </div>
+          </div>
+        </div>
 <!-- это панелька (и да клод пидор поэтому мне надо писать все самому сука)-->
         <div id="panel">
         <div id="chat-panel" class="hidden">
           <div class="settings-header">
-            <span>AIChat</span>
+            <div class="chat-title">
+              <button type="button" class="icon-btn small" id="btn-history" title="Chat history"><img alt="History"></button>
+              <span>AIChat</span>
+            </div>
             <button class="icon-btn small" id="btn-chat-close" title="Close chat">X</button>
           </div>
 
@@ -93,6 +111,11 @@
       </div>
     </div>
   </div> 
+  <div id="history-menu" hidden>
+    <button type="button" class="history-icon" data-action="delete" title="Delete"><img alt="Delete"></button>
+    <button type="button" class="history-icon" data-action="rename" title="Rename"><img alt="Rename"></button>
+    <button type="button" class="history-icon" data-action="archive" title="Archive"><img alt="Archive"></button>
+  </div>
   <script type="module" src="overlay.js"></script>
 </body>
 </html>

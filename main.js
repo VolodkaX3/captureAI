@@ -37,7 +37,8 @@ function saveOverlayWindowPosition() {
 
 function createOverlayWindow() {
   const { width, height } = screen.getPrimaryDisplay().workAreaSize;
-    const winWidth = 514; // +64px боковая панель + 10px отступ
+  const visibleW = 514;                 
+  const winWidth = visibleW + 190;      // 190 = прозрачная зона под панель истории
   const winHeight = 380;
 
   let savedPos = null;
@@ -47,7 +48,7 @@ function createOverlayWindow() {
       const data = JSON.parse(fs.readFileSync(filePath, "utf-8"));
       //проверка что окно влезет
       if (typeof data.x === "number" && typeof data.y === "number" &&
-          data.x >= 0 && data.y >= 0 && data.x <= width - 50 && data.y <= height - 50) {
+          data.x >= -190 && data.y >= 0 && data.x <= width - 50 && data.y <= height - 50) {
         savedPos = data;
       }
     }
@@ -58,7 +59,7 @@ function createOverlayWindow() {
   overlayWindow = new BrowserWindow({
     width: winWidth,
     height: winHeight,
-    x: savedPos ? savedPos.x : Math.round((width - winWidth) / 2),
+    x: savedPos ? savedPos.x : Math.round((width - visibleW) / 2) - 190,
     y: savedPos ? savedPos.y : Math.round((height - winHeight) / 2) - 40,
     frame: false,
     transparent: true,
@@ -308,31 +309,66 @@ ipcMain.handle("cut-selection", async (event, r) => {
 ipcMain.on("new-chat", () => {
   history = [];
 })
-const CHAT_HISTORY_TTL_MS = 7 * 24 * 60 * 60 * 1000; // хранить неделю
 function chatHistoryPath() {
   return path.join(app.getPath("userData"), "chatHistory.json");
 }
 
 ipcMain.handle("load-chat-history", () => {
+  const empty = { activeId: null, chats: [] };
   try {
     const filePath = chatHistoryPath();
-    if (!fs.existsSync(filePath)) return [];
+    if (!fs.existsSync(filePath)) return empty;
     const data = JSON.parse(fs.readFileSync(filePath, "utf-8"));
-    if (!Array.isArray(data)) return [];
-    const cutoff = Date.now() - CHAT_HISTORY_TTL_MS;
-    return data.filter(m => m && typeof m.ts === "number" && m.ts >= cutoff);
+    if (Array.isArray(data)) {
+      if (!data.length) return empty;
+      const first = data.find(m => m.role === "user");
+      const chat = {
+        id: "imported", title: first ? first.text.slice(0, 28) : "Previous chat", titleSource: "temp",
+        pinned: false, archived: false, updatedAt: data[data.length - 1].ts, messages: data
+      };
+      return { activeId: chat.id, chats: [chat] };
+    }
+    return Array.isArray(data.chats) ? data : empty;
   } catch (err) {
     console.error(`Error in reading chat history: ${err.message}`);
-    return [];
+    return empty;
   }
 });
 
-ipcMain.on("save-chat-history", (event, log) => {
-  if (!Array.isArray(log)) return;
+ipcMain.on("save-chat-history", (event, data) => {
+  if (!data || !Array.isArray(data.chats)) return;
   try {
-    fs.writeFileSync(chatHistoryPath(), JSON.stringify(log, null, 2), "utf-8");
+    fs.writeFileSync(chatHistoryPath(), JSON.stringify(data, null, 2), "utf-8");
   } catch (err) {
     console.error(`Error in saving chat history: ${err.message}`);
+  }
+});
+
+// при переключении чата отдает ИИ память именно этого чата
+ipcMain.on("set-chat-context", (event, messages) => {
+  if (!Array.isArray(messages)) return;
+  history = messages
+    .filter(m => m && typeof m.text === "string" && m.text)
+    .map(m => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.text }] }))
+    .slice(-MAX_HISTORY_MESSAGES);
+});
+
+ipcMain.handle("generate-chat-title", async (event, data) => {
+  if (!ai || !data) return null;
+  try {
+    const res = await ai.models.generateContent({
+      model: models[1].name, // lite модель, чтобы не тратить лимит основной
+      contents:
+        "Write a title for this conversation: 3 to 5 words, in English only, " +
+        "no quotes, no punctuation at the end. Reply with the title only.\n\n" +
+        `User: ${String(data.user).slice(0, 500)}\nAssistant: ${String(data.reply).slice(0, 500)}`,
+      config: { thinkingConfig: { thinkingLevel: models[1].thinkingLevel } }
+    });
+    const title = (res.text || "").split("\n")[0].replace(/["'*#`]/g, "").replace(/[.!?:;,]+$/, "").trim();
+    return title ? title.slice(0, 40) : null;
+  } catch (err) {
+    console.warn(`Error in generating chat title: ${err.message}`);
+    return null;
   }
 });
 

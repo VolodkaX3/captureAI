@@ -14,7 +14,9 @@ contextBridge.exposeInMainWorld('api', {
   sendMessageToAI: data => ipcRenderer.send("send-message-to-ai", data),
   onReplyFromAI: callback => ipcRenderer.on("reply-from-ai", (event, data) => callback(data)),
   loadChatHistory: () => ipcRenderer.invoke("load-chat-history"),
-  saveChatHistory: log => ipcRenderer.send("save-chat-history", log),
+  saveChatHistory: data => ipcRenderer.send("save-chat-history", data),
+  setChatContext: messages => ipcRenderer.send("set-chat-context", messages),
+  generateChatTitle: data => ipcRenderer.invoke("generate-chat-title", data),
   
   //onReplyFromAI: callback => ipcRenderer.on("reply-from-ai", (event, data) => callback(data)),
   onReplyChunk: callback => ipcRenderer.on("reply-chunk", (event, data) => callback(data)),

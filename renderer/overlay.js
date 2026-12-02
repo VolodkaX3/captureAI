@@ -1,4 +1,5 @@
 import { formatMarkdown } from "./markdown.js";
+import { createChatHistory } from "./history.js";
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     window.api.hideOverlay();
@@ -105,23 +106,13 @@ function appendToChat(node) {
   return node;
 }
 
-//Сохранённая история чата
-const CHAT_HISTORY_LIMIT = 60; //лимит сохраненных сообщений
-
-async function loadChatLog() {
-  try {
-    const data = await window.api.loadChatHistory();
-    return Array.isArray(data) ? data : [];
-  } catch (err) {
-    console.warn("Не удалось прочитать сохранённую историю чата:", err);
-    return [];
-  }
-}
+//Сохранённая история чата (history.js)
+let chatLog = [];
+let chatStore = null;
 
 function saveChatLog() {
-  window.api.saveChatHistory(chatLog.slice(-CHAT_HISTORY_LIMIT));
+  chatStore?.save();
 }
-let chatLog = await loadChatLog();
 
 function renderMessage(text, role) {
   chatEmptyState.style.display = 'none';
@@ -159,13 +150,6 @@ function addChatMessage(text, role) {
   chatLog.push({ role, text, ts: Date.now() });
   saveChatLog();
   return bubble;
-}
-
-// восстанавливаем сохранённую историю при запуске приложения
-for (const entry of chatLog) {
-  if (entry && typeof entry.text === "string" && (entry.role === "user" || entry.role === "ai")) {
-    renderMessage(entry.text, entry.role);
-  }
 }
 
 let typingBubble = null;
@@ -221,12 +205,7 @@ document.getElementById("btn-chat-shot").addEventListener("click", () => window.
 
 document.getElementById("btn-new-chat").addEventListener("click", () => {
   if (typingBubble || streamBubble) return;
-  window.api.newChat();
-  chatLog = [];
-  saveChatLog();
-  chatMessages.replaceChildren();
-  chatEmptyState.style.display = "";
-  clearAttach();
+  chatStore?.newChat();
 });
 
 chatForm.addEventListener('submit', (e) => {
@@ -296,4 +275,24 @@ window.api.onReplyEnd(tail => {
   streamBubble = null;
   streamText = "";
   streamLogEntry = null;
+  chatStore?.replyDone(!tail);
 });
+
+// показать выбранный чат из истории
+function showChat(messages) {
+  chatLog = messages;
+  chatMessages.replaceChildren();
+  chatEmptyState.style.display = "";
+  clearAttach();
+  for (const entry of chatLog) {
+    if (entry && typeof entry.text === "string" && (entry.role === "user" || entry.role === "ai")) {
+      renderMessage(entry.text, entry.role);
+    }
+  }
+}
+
+chatStore = await createChatHistory({
+  onOpen: showChat,
+  isBusy: () => Boolean(typingBubble || streamBubble)
+});
+document.getElementById("btn-chat-close").addEventListener("click", chatStore.close);
