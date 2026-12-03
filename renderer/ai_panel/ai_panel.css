@@ -41,7 +41,7 @@ html, body { background: #00051b; }
     color: #9b98d9;
 }
 .chat-messages:empty::after {
-    content: "Add the selected area with the button above";
+    content: "Use the bolt button or ask a question";
     margin-bottom: auto;
     font-size: 11px;
     color: #8a88b3;
@@ -84,3 +84,42 @@ html, body { background: #00051b; }
 .menu-item:hover { background: #3a3f6c; }
 .menu-item .check { width: 12px; height: 12px; visibility: hidden; fill: none; stroke: currentColor; stroke-width: 3; }
 .menu-item.checked .check { visibility: visible; }
+
+.chat-form { position: relative; }
+
+#quick-btn {
+    flex: none;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: #7177AC;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 0.12s ease, filter 0.12s ease, background 0.15s ease, opacity 0.15s ease;
+}
+#quick-btn svg { width: 20px; height: 20px; fill: none; stroke: #000; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#quick-btn:hover { filter: brightness(1.15); }
+#quick-btn:active { transform: scale(0.94); }
+#quick-btn.open { background: #8C71AC; }
+#quick-btn:disabled { opacity: 0.4; cursor: default; filter: none; transform: none; }
+
+.quick-menu {
+    left: auto;
+    top: auto;
+    right: 0;
+    bottom: calc(100% + 8px);
+    width: 150px;
+    animation: quick-open 0.14s ease-out;
+}
+.quick-item { height: 28px; gap: 8px; padding: 0 8px; }
+.quick-item img { width: 16px; height: 16px; }
+.quick-item.active { background: #3a3f6c; }
+
+@keyframes quick-open {
+    from { opacity: 0; transform: translateY(6px) scale(0.97); }
+    to   { opacity: 1; transform: none; }
+}

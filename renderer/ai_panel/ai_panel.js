@@ -60,7 +60,8 @@ document.getElementById("close-btn").addEventListener("click", () => window.api.
 // Esc закрывает меню, а потом панель
 document.addEventListener("keydown", e => {
     if (e.key !== "Escape") return;
-    if (!additionalMenu.hidden) setMenuOpen(false);
+    if (!quickMenu.hidden) setQuickMenuOpen(false);
+    else if (!additionalMenu.hidden) setMenuOpen(false);
     else window.api.aiPanelClose();
 });
 
@@ -101,15 +102,9 @@ function addBubble(role) {
     return bubble;
 }
 
-chatForm.addEventListener("submit", e => {
-    e.preventDefault();
-    if (replyBubble) return; // ждём конца прошлого ответа
-    const image = attachedImage;
-    const text = chatInput.value.trim() || (image ? "What's in this photo?" : "");
-    if (!text) return;
-
+function sendToAI(prompt, image, shownText = prompt) {
     const bubble = addBubble("user");
-    bubble.textContent = text;
+    bubble.textContent = shownText;
     if (image) {
         const img = document.createElement("img");
         img.src = image;
@@ -122,9 +117,104 @@ chatForm.addEventListener("submit", e => {
     replyText = "";
     replyBubble = addBubble("ai loading");
     replyBubble.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div>';
-    sendBtn.disabled = true;
-    window.api.sendMessageToAI({ text, image });
+    setBusy(true);
+    window.api.sendMessageToAI({ text: prompt, image });
+}
+
+chatForm.addEventListener("submit", e => {
+    e.preventDefault();
+    if (replyBubble) return;
+    const image = attachedImage;
+    const text = chatInput.value.trim() || (image ? "What's in this photo?" : "");
+    if (!text) return;
+    sendToAI(text, image);
 });
+
+const TRANSLATE_TO = "English";
+const quickActions = [
+    { label: "Explain",   icon: "", prompt: "Explain what is shown in this screenshot. Be clear and concise." },
+    { label: "Translate", icon: "", prompt: `Extract all text from this screenshot and translate it into ${TRANSLATE_TO}. Keep the original structure.` },
+    { label: "Summarize", icon: "", prompt: "Summarize the content of this screenshot in a few short bullet points." },
+    { label: "Solve",     icon: "", prompt: "Solve the task or answer the question shown in this screenshot. Show brief steps, then the final answer." },
+    { label: "Fix code",  icon: "", prompt: "Find bugs in the code shown in this screenshot. Briefly explain each problem and give the corrected code." }
+];
+
+const quickBtn = document.getElementById("quick-btn");
+const quickMenu = document.getElementById("quick-menu");
+let quickIndex = 0;
+
+quickActions.forEach((action, i) => {
+    const el = document.createElement("div");
+    el.className = "menu-item quick-item";
+    if (action.icon) {
+        const img = document.createElement("img");
+        img.src = action.icon;
+        img.alt = "";
+        el.appendChild(img);
+    }
+    const label = document.createElement("span");
+    label.className = "label";
+    label.textContent = action.label;
+    el.appendChild(label);
+
+    el.addEventListener("mouseenter", () => highlightQuick(i));
+    el.addEventListener("click", () => {
+        setQuickMenuOpen(false);
+        runQuickAction(action);
+    });
+    quickMenu.appendChild(el);
+});
+
+function highlightQuick(i) {
+    quickIndex = (i + quickActions.length) % quickActions.length;
+    [...quickMenu.children].forEach((el, j) => el.classList.toggle("active", j === quickIndex));
+}
+
+function setQuickMenuOpen(open) {
+    quickMenu.hidden = !open;
+    quickBtn.classList.toggle("open", open);
+    if (open) {
+        setMenuOpen(false);
+        highlightQuick(0);
+    }
+}
+
+quickBtn.addEventListener("click", e => {
+    e.stopPropagation();
+    setQuickMenuOpen(quickMenu.hidden);
+});
+
+document.addEventListener("pointerdown", e => {
+    if (quickMenu.hidden) return;
+    if (e.target.closest("#quick-menu, #quick-btn")) return;
+    setQuickMenuOpen(false);
+});
+
+document.addEventListener("keydown", e => {
+    if (quickMenu.hidden) return;
+    if (e.key === "ArrowDown") highlightQuick(quickIndex + 1);
+    else if (e.key === "ArrowUp") highlightQuick(quickIndex - 1);
+    else if (e.key === "Enter") {
+        setQuickMenuOpen(false);
+        runQuickAction(quickActions[quickIndex]);
+    } else return;
+    e.preventDefault();
+});
+
+async function runQuickAction(action) {
+    if (replyBubble) return;
+    const image = attachedImage || await window.api.getSelectionImage();
+    if (!image) return;
+    const note = chatInput.value.trim();
+    const prompt = note ? `${action.prompt}\n\nAdditional instruction: ${note}` : action.prompt;
+    sendToAI(prompt, image, note ? `${action.label}: ${note}` : action.label);
+}
+
+function setBusy(busy) {
+    sendBtn.disabled = busy;
+    quickBtn.disabled = busy;
+    if (busy) setQuickMenuOpen(false);
+}
 
 function showReply(chunk) {
     if (!replyBubble) return;
@@ -139,7 +229,7 @@ window.api.onReplyChunk(showReply);
 window.api.onReplyEnd(tail => {
     showReply(tail || "");
     replyBubble = null;
-    sendBtn.disabled = false;
+    setBusy(false);
 });
 
 chatMessages.addEventListener("click", async e => {
