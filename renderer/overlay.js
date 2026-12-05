@@ -13,6 +13,12 @@ document.getElementById('btn-close').addEventListener('click', () => {
 
 document.querySelector("#btn-shot").addEventListener("click", event => window.api.makeScreenshot());
 
+function togglePanel(panel, open, close) {
+  const isOpen = !panel.classList.contains("hidden") && !panel.classList.contains("closing");
+  if (isOpen) close();
+  else open();
+}
+
 //=====================================================================
 //--------------------SETTINGS------------------------------------------
 // Settings button — opens/closes the settings panel with animation
@@ -36,7 +42,7 @@ settingsPanel.addEventListener('animationend', (e) => {
   }
 });
 
-document.getElementById('btn-settings').addEventListener('click', openSettings);
+document.getElementById("btn-settings").addEventListener("click", () => togglePanel(settingsPanel, openSettings, closeSettings));
 document.getElementById('btn-settings-close').addEventListener('click', closeSettings);
 
 // Чтобы подключить новую кнопку:
@@ -62,7 +68,7 @@ infoPanel.addEventListener('animationend', (e) => {
   }
 });
 
-document.getElementById('btn-info').addEventListener('click', openInfo);
+document.getElementById("btn-info").addEventListener("click", () => togglePanel(infoPanel, openInfo, closeInfo));
 document.getElementById('btn-info-close').addEventListener('click', closeInfo);
 
 //-------------------------------------------------------------------------------
@@ -85,7 +91,7 @@ chatPanel.addEventListener("animationend", (e) => {
   }
 });
 
-document.getElementById("btn-chat").addEventListener("click", openChat);
+document.getElementById("btn-chat").addEventListener("click", () => togglePanel(chatPanel, openChat, closeChat));
 document.getElementById("btn-chat-close").addEventListener("click", closeChat);
 
 const chatMessages = document.getElementById("chat-messages");
