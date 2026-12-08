@@ -82,6 +82,7 @@ function openChat(){
 function closeChat(){
   chatPanel.classList.remove("opening");
   chatPanel.classList.add("closing");
+  chatStore?.close(); // close the history panel together with the chat
 }
 
 chatPanel.addEventListener("animationend", (e) => {
@@ -301,4 +302,3 @@ chatStore = await createChatHistory({
   onOpen: showChat,
   isBusy: () => Boolean(typingBubble || streamBubble)
 });
-document.getElementById("btn-chat-close").addEventListener("click", chatStore.close);
