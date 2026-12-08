@@ -167,3 +167,13 @@
   height: 28px;
   border-radius: 0;
 }
+
+.history-item { position: relative; touch-action: none; }
+#history-list.sorting .history-item { transition: transform 0.15s ease; }
+#history-list.sorting .history-item.dragging {
+  transition: none;
+  z-index: 2;
+  cursor: grabbing;
+  background: rgba(58, 63, 108, 0.95);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+}

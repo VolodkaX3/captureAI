@@ -40,6 +40,7 @@ export async function createChatHistory({ onOpen, isBusy }) {
     const data = await window.api.loadChatHistory();
     chats = data.chats || [];
     activeId = data.activeId;
+    if (!data.manualOrder) chats.sort((a, b) => b.updatedAt - a.updatedAt);
   } catch (err) {
     console.warn("Cannot load chat history:", err);
   }
@@ -56,6 +57,7 @@ export async function createChatHistory({ onOpen, isBusy }) {
     saveTimer = null;
     window.api.saveChatHistory({
       activeId: current.id,
+      manualOrder: true,
       chats: chats.map(c => ({ ...c, messages: c.messages.slice(-MAX_MESSAGES) }))
     });
   }
@@ -75,7 +77,7 @@ export async function createChatHistory({ onOpen, isBusy }) {
   function save() {
     if (!current.messages.length) return;
     const isNew = !chats.includes(current);
-    if (isNew) chats.push(current);
+    if (isNew) chats.unshift(current);
     if (!current.titleSource) {
       const first = current.messages.find(m => m.role === "user");
       current.title = tempTitle(first ? first.text : "");
@@ -160,12 +162,74 @@ export async function createChatHistory({ onOpen, isBusy }) {
     input.addEventListener("blur", () => finish(true));
     return input;
   }
+  
+  let suppressClick = false;
+
+  function startDrag(e, item) {
+    if (e.button !== 0 || e.target.closest("button, input")) return;
+    const items = [...list.children];
+    const from = items.indexOf(item);
+    const rowH = item.offsetHeight;
+    const group = items.map((el, i) => el.classList.contains("pinned") === item.classList.contains("pinned") ? i : -1).filter(i => i >= 0);
+    const lo = group[0];
+    const hi = group[group.length - 1];
+    const startY = e.clientY;
+    const startScroll = scroller.scrollTop;
+    let dragging = false;
+    let to = from;
+    item.setPointerCapture(e.pointerId);
+
+    function onMove(ev) {
+      const dy = ev.clientY - startY + (scroller.scrollTop - startScroll);
+      if (!dragging) {
+        if (Math.abs(dy) < 5) return;
+        dragging = true;
+        closeMenu();
+        list.classList.add("sorting");
+        item.classList.add("dragging");
+      }
+      const clamped = Math.max((lo - from) * rowH, Math.min((hi - from) * rowH, dy));
+      item.style.transform = `translateY(${clamped}px)`;
+      to = Math.max(lo, Math.min(hi, from + Math.round(clamped / rowH)));
+      items.forEach((el, i) => {
+        if (el === item) return;
+        let shift = 0;
+        if (from < to && i > from && i <= to) shift = -rowH;
+        if (from > to && i >= to && i < from) shift = rowH;
+        el.style.transform = shift ? `translateY(${shift}px)` : "";
+      });
+    }
+
+    function onEnd() {
+      item.removeEventListener("pointermove", onMove);
+      item.removeEventListener("pointerup", onEnd);
+      item.removeEventListener("pointercancel", onEnd);
+      if (!dragging) return;
+      suppressClick = true;
+      setTimeout(() => (suppressClick = false), 0);
+      if (to !== from) {
+        const ids = items.map(el => el.dataset.id);
+        ids.splice(to, 0, ids.splice(from, 1)[0]);
+        const byId = new Map(chats.map(c => [c.id, c]));
+        const slots = chats.map((c, i) => i).filter(i => chats[i].archived === showArchived);
+        slots.forEach((slot, k) => (chats[slot] = byId.get(ids[k])));
+        persist();
+      }
+      list.classList.remove("sorting");
+      render();
+    }
+
+    item.addEventListener("pointermove", onMove);
+    item.addEventListener("pointerup", onEnd);
+    item.addEventListener("pointercancel", onEnd);
+  }
 
   function row(chat) {
     const item = document.createElement("li");
     item.className = "history-item";
     item.classList.toggle("active", chat === current);
     item.classList.toggle("pinned", chat.pinned);
+    item.dataset.id = chat.id;
 
     if (chat.id === renamingId) {
       item.append(renameField(chat));
@@ -188,9 +252,11 @@ export async function createChatHistory({ onOpen, isBusy }) {
       iconButton("more", "More", btn => openMenu(chat, btn))
     );
     item.addEventListener("click", () => {
+      if (suppressClick) return;
       closeMenu();
       if (!isBusy() && chat !== current) activate(chat);
     });
+    item.addEventListener("pointerdown", e => startDrag(e, item));
     return item;
   }
 
@@ -203,7 +269,7 @@ export async function createChatHistory({ onOpen, isBusy }) {
 
     const visible = chats
       .filter(c => c.archived === showArchived)
-      .sort((a, b) => b.pinned - a.pinned || b.updatedAt - a.updatedAt);
+      .sort((a, b) => b.pinned - a.pinned);
 
     label.textContent = showArchived ? "Archived" : "Recent";
     archiveToggle.hidden = !archivedCount;
