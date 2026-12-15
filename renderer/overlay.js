@@ -302,3 +302,27 @@ chatStore = await createChatHistory({
   onOpen: showChat,
   isBusy: () => Boolean(typingBubble || streamBubble)
 });
+
+(() => {
+  const chatPanel = document.getElementById("chat-panel");
+  let dragging = false;
+
+  chatPanel.addEventListener("mousedown", e => {
+    if (e.button !== 0) return;
+    if (e.target.closest("button, input, textarea, a, .chat-form")) return;
+    if (e.target.closest(".chat-msg") && !e.altKey) return;
+    dragging = true;
+    window.api.dragStart({ x: e.screenX, y: e.screenY });
+    e.preventDefault();
+  });
+
+  window.addEventListener("mousemove", e => {
+    if (dragging) window.api.dragMove({ x: e.screenX, y: e.screenY });
+  });
+
+  window.addEventListener("mouseup", () => {
+    if (!dragging) return;
+    dragging = false;
+    window.api.dragEnd();
+  });
+})();

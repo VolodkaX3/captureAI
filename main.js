@@ -177,6 +177,32 @@ app.on('window-all-closed', (e) => {
   e.preventDefault(); // keep running in the background so the hotkey keeps working
 });
 
+// Ручное перетаскивание окна
+let dragOffset = null;
+let dragSize = null;
+
+ipcMain.on("drag-start", (event, pos) => {
+  if (!overlayWindow) return;
+  const b = overlayWindow.getBounds();
+  dragOffset = { x: pos.x - b.x, y: pos.y - b.y };
+  dragSize = { width: b.width, height: b.height };
+});
+
+ipcMain.on("drag-move", (event, pos) => {
+  if (!overlayWindow || !dragOffset) return;
+  overlayWindow.setBounds({
+    x: Math.round(pos.x - dragOffset.x),
+    y: Math.round(pos.y - dragOffset.y),
+    width: dragSize.width,
+    height: dragSize.height
+  });
+});
+
+ipcMain.on("drag-end", () => {
+  dragOffset = null;
+  dragSize = null;
+});
+
 ipcMain.on('hide-overlay', () => {
   if (overlayWindow) overlayWindow.hide();
 });

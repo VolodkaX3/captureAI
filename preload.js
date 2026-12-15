@@ -2,6 +2,11 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
   hideOverlay: () => ipcRenderer.send('hide-overlay'),
+  
+  // manual window drag
+  dragStart: pos => ipcRenderer.send("drag-start", pos),
+  dragMove: pos => ipcRenderer.send("drag-move", pos),
+  dragEnd: () => ipcRenderer.send("drag-end"),
   onShown: (callback) => ipcRenderer.on('overlay-shown', callback),
 
   // screenshot

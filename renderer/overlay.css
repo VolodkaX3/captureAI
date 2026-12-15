@@ -201,7 +201,7 @@ html, body {
   background-size: cover;
   background-position: center;
   border-radius: 12px;
-  -webkit-app-region: drag;
+  -webkit-app-region: no-drag; /* drag is handled manually in overlay.js */
   color: #cfd3e6;
   font-family: "Plus Jakarta Sans", sans-serif; /*чтобы в случае с проблемой не грузился обычный шрифт*/
   display: flex;
