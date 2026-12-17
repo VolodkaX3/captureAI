@@ -77,12 +77,60 @@
       </div>    
       <!-- панель кнопки настроек-->      
       <div id="settings-panel" class="hidden">
-        <div class="settings-header">
-          <span>Settings</span>
-          <button class="icon-btn small" id="btn-settings-close" title="Close settings">✕</button>
-        </div>
-        <div class="settings-body">
-          <p></p>
+        <div class="settings-card">
+          <div class="settings-header">
+            <span>Settings</span>
+            <button class="icon-btn small" id="btn-settings-close" title="Close settings">✕</button>
+          </div>
+          <div class="settings-body">
+
+            <div class="s-row">
+              <span class="s-label">Provider</span>
+              <div class="s-seg">
+                <button type="button" class="on">Gemini</button>
+                <button type="button" disabled title="Coming soon">Claude</button>
+              </div>
+            </div>
+
+            <div class="s-row">
+              <span class="s-label">API key</span>
+              <div class="s-field">
+                <input id="s-api-key" type="password" placeholder="Paste your Gemini key" autocomplete="off" spellcheck="false">
+                <button type="button" id="s-api-eye" title="Show key" aria-pressed="false">
+                  <svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="s-row">
+              <span class="s-label">Window</span>
+              <input class="s-slider" type="range" min="0.5" max="2" step="0.1" value="1" data-key="speedWindow" data-speed="window" aria-label="Window animation speed">
+              <span class="s-val">1.0×</span>
+            </div>
+
+            <div class="s-row">
+              <span class="s-label">Buttons</span>
+              <input class="s-slider" type="range" min="0.5" max="2" step="0.1" value="1" data-key="speedButtons" data-speed="buttons" aria-label="Button animation speed">
+              <span class="s-val">1.0×</span>
+            </div>
+
+            <div class="s-row">
+              <span class="s-label">Messages</span>
+              <input class="s-slider" type="range" min="0.5" max="2" step="0.1" value="1" data-key="speedMessages" data-speed="messages" aria-label="Message animation speed">
+              <span class="s-val">1.0×</span>
+            </div>
+
+            <div class="s-row">
+              <span class="s-label wide">Always on top</span>
+              <button type="button" class="s-toggle on" role="switch" aria-checked="true" aria-label="Always on top" data-key="alwaysOnTop"><i></i></button>
+            </div>
+
+            <div class="s-row">
+              <span class="s-label wide">Launch with Windows</span>
+              <button type="button" class="s-toggle" role="switch" aria-checked="false" aria-label="Launch with Windows" data-key="launchAtLogin"><i></i></button>
+            </div>
+
+          </div>
         </div>
       </div>
     </div>

@@ -20,6 +20,59 @@ const MAX_HISTORY_MESSAGES = 12;
 //Мною было добавлено даполнительную ии модель что бы в случае не сработки первой, дублировалось на вторую.
 //getResponse getResponseWithRetray
 
+//user settings (settings.json in the userData folder)
+const DEFAULT_SETTINGS = {
+  provider: "gemini",
+  apiKey: "",
+  speedWindow: 1,
+  speedButtons: 1,
+  speedMessages: 1,
+  alwaysOnTop: true
+};
+let settings = { ...DEFAULT_SETTINGS };
+
+function settingsPath() {
+  return path.join(app.getPath("userData"), "settings.json");
+}
+
+function loadSettings() {
+  try {
+    const data = JSON.parse(fs.readFileSync(settingsPath(), "utf-8"));
+    settings = { ...DEFAULT_SETTINGS, ...data };
+  } catch (err) {
+  }
+}
+
+function saveSettings() {
+  try {
+    fs.writeFileSync(settingsPath(), JSON.stringify(settings, null, 2), "utf-8");
+  } catch (err) {
+    console.error(`Error in saving settings: ${err.message}`);
+  }
+}
+
+function initAI() {
+  let key = settings.apiKey;
+  if (!key) {
+    try {
+      key = fs.readFileSync(path.join(__dirname, "api_key.txt"), "utf-8").trim();
+    } catch (err) {
+      console.error(`Error in reading api key file: ${err.message}`);
+    }
+  }
+  if (!key) {
+    ai = null;
+    return;
+  }
+  API_KEY = key;
+  ai = new GoogleGenAI({ apiKey: key });
+  console.log("AI initialization successfully");
+}
+
+function loginOptions() {
+  return { path: process.execPath, args: [app.getAppPath()] };
+}
+
 // функция чтобы при следуйщем открытии окно открывалось в том же месте
 function overlayWindowSettingsPath() {
   return path.join(app.getPath("userData"), "overlayWindowSettings.json");
@@ -76,7 +129,7 @@ function createOverlayWindow() {
   });
 
   overlayWindow.loadFile(path.join(__dirname, 'renderer', 'overlay.html'));
-  overlayWindow.setAlwaysOnTop(true, 'screen-saver');
+  overlayWindow.setAlwaysOnTop(settings.alwaysOnTop, 'screen-saver');
   // overlayWindow.webContents.openDevTools();
 
   overlayWindow.on('hide', saveOverlayWindowPosition);
@@ -132,16 +185,8 @@ function createSplashWindow() {
 
 app.whenReady().then(() => {
   createSplashWindow();
-  try {
-    const apiKeyPath = path.join(__dirname, "api_key.txt");
-    const file = fs.readFileSync(apiKeyPath, "utf-8");
-    API_KEY = file.trim();
-    console.log("Api key file successfully read!");
-    ai = new GoogleGenAI({ apiKey: API_KEY });
-    console.log("AI initialization successfully")
-  } catch (err) {
-    console.error(`Error in reading api key file: ${err.message}`);
-  }
+  loadSettings();
+  initAI();
 
   const registered = globalShortcut.register('CommandOrControl+Shift+Space', toggleOverlay);
   if (!registered) {
@@ -522,3 +567,33 @@ ipcMain.on("ai-panel-close", () => {
 ipcMain.handle("get-selection-image", () =>
   croppedImage ? `data:image/png;base64,${croppedImage.toString("base64")}` : null
 );
+
+// ---------- settings panel ----------
+ipcMain.handle("get-settings", () => ({
+  ...settings,
+  launchAtLogin: app.getLoginItemSettings(loginOptions()).openAtLogin
+}));
+
+ipcMain.on("save-settings", (event, patch) => {
+  if (!patch || typeof patch !== "object") return;
+
+  for (const key of ["speedWindow", "speedButtons", "speedMessages"]) {
+    if (typeof patch[key] === "number" && Number.isFinite(patch[key])) {
+      settings[key] = Math.min(2, Math.max(0.5, patch[key]));
+    }
+  }
+  if (typeof patch.apiKey === "string") {
+    settings.apiKey = patch.apiKey.trim().slice(0, 200);
+    initAI(); // new key create the client again
+  }
+  if (typeof patch.alwaysOnTop === "boolean") {
+    settings.alwaysOnTop = patch.alwaysOnTop;
+    if (overlayWindow && !overlayWindow.isDestroyed()) {
+      overlayWindow.setAlwaysOnTop(settings.alwaysOnTop, "screen-saver");
+    }
+  }
+  if (typeof patch.launchAtLogin === "boolean") {
+    app.setLoginItemSettings({ openAtLogin: patch.launchAtLogin, ...loginOptions() });
+  }
+  saveSettings();
+});

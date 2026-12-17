@@ -30,7 +30,11 @@ contextBridge.exposeInMainWorld('api', {
   // AI panel
   toggleAiPanel: pos => ipcRenderer.send("toggle-ai-panel", pos),
   aiPanelClose: () => ipcRenderer.send("ai-panel-close"),
-  getSelectionImage: () => ipcRenderer.invoke("get-selection-image")
+  getSelectionImage: () => ipcRenderer.invoke("get-selection-image"),
+
+  // settings
+  getSettings: () => ipcRenderer.invoke("get-settings"),
+  saveSettings: patch => ipcRenderer.send("save-settings", patch)
 });
 
 

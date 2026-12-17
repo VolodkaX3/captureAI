@@ -1,5 +1,6 @@
 import { formatMarkdown } from "./markdown.js";
 import { createChatHistory } from "./history.js";
+import "./settings.js";
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     window.api.hideOverlay();
@@ -101,6 +102,11 @@ const chatInput = document.getElementById("chat-input");
 
 const chatEmptyState = document.getElementById('chat-empty-state');
 
+//message animation speed comes from the settings panel
+function speedMessages() {
+  return parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--speed-messages")) || 1;
+}
+
 function appendToChat(node) {
   chatMessages.appendChild(node);
   node.animate(
@@ -108,7 +114,7 @@ function appendToChat(node) {
       { opacity: 0, transform: "translateY(8px) scale(.96)" },
       { opacity: 1, transform: "none" }
     ],
-    { duration: 220, easing: "ease-out" }
+    { duration: 220 / speedMessages(), easing: "ease-out" }
   );
   return node;
 }
