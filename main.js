@@ -11,7 +11,7 @@ let tray = null; // Переменная для tray
 let API_KEY;
 
 let ai;
-let history = [];
+const histories = new Map();
 const models = [
   { name: "gemini-3.5-flash-lite", thinkingLevel: ThinkingLevel.MINIMAL },
   { name: "gemini-3.6-flash", thinkingLevel: ThinkingLevel.MINIMAL }
@@ -179,12 +179,21 @@ function createSplashWindow() {
       splashWindow.close();
       splashWindow = null;
     }
-    createOverlayWindow();
+    if (!overlayWindow) createOverlayWindow();
     overlayWindow.show();
   }, 3000);
 }
 
+//protection against a second program launch
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) app.quit();
+
+app.on("second-instance", () => {
+  if (!overlayWindow || !overlayWindow.isVisible()) toggleOverlay();
+});
+
 app.whenReady().then(() => {
+  if (!gotLock) return;
   createSplashWindow();
   loadSettings();
   initAI();
@@ -378,8 +387,8 @@ ipcMain.handle("cut-selection", async (event, r) => {
 });
 
 //!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-ipcMain.on("new-chat", () => {
-  history = [];
+ipcMain.on("new-chat", event => {
+  histories.delete(event.sender.id);
 })
 function chatHistoryPath() {
   return path.join(app.getPath("userData"), "chatHistory.json");
@@ -419,10 +428,10 @@ ipcMain.on("save-chat-history", (event, data) => {
 // при переключении чата отдает ИИ память именно этого чата
 ipcMain.on("set-chat-context", (event, messages) => {
   if (!Array.isArray(messages)) return;
-  history = messages
+  histories.set(event.sender.id, messages
     .filter(m => m && typeof m.text === "string" && m.text)
     .map(m => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.text }] }))
-    .slice(-MAX_HISTORY_MESSAGES);
+    .slice(-MAX_HISTORY_MESSAGES));
 });
 
 ipcMain.handle("generate-chat-title", async (event, data) => {
@@ -459,11 +468,12 @@ async function prepareImage(dataUrl) {
   return { inlineData: { mimeType: "image/jpeg", data: output.toString("base64") } };
 }
 
-async function getResponse(userMessage, modelCfg, onChunk) {
+async function getResponse(userMessage, modelCfg, onChunk, senderId) {
   const { text: prompt, image } = userMessage;
   const parts = [{ text: prompt }];
   if (image) parts.push(await prepareImage(image));
   const userMsg = { role: "user", parts };
+  const history = histories.get(senderId) || [];
   // в памяти остается только последняя картинка
   const past = image
     ? history.map(m => ({ ...m, parts: m.parts.filter(p => !p.inlineData) }))
@@ -501,11 +511,11 @@ async function getResponse(userMessage, modelCfg, onChunk) {
   }
 
   if (!reply) throw new Error("Empty reply");
-  history = [...past, userMsg, { role: "model", parts: [{ text: reply }] }].slice(-MAX_HISTORY_MESSAGES);
+  histories.set(senderId, [...past, userMsg, { role: "model", parts: [{ text: reply }] }].slice(-MAX_HISTORY_MESSAGES));
   return reply;
 }
 
-async function getResponseWithRetray(maxAttemptsAI, data, onChunk) {
+async function getResponseWithRetray(maxAttemptsAI, data, onChunk, senderId) {
   if (!ai) return "Add your Gemini API key in Settings.";
   let started = false;
   let lastError = "";
@@ -514,7 +524,7 @@ async function getResponseWithRetray(maxAttemptsAI, data, onChunk) {
   for (const modelCfg of models) {
     for (let attempt = 1; attempt <= maxAttemptsAI; attempt++) {
       try {
-        await getResponse(data, modelCfg, emit);
+        await getResponse(data, modelCfg, emit, senderId);
         return null;
       } catch (err) {
         console.warn(`${modelCfg.name}: ${err.status || err.message}, attempt ${attempt} from ${maxAttemptsAI}`);
@@ -533,7 +543,7 @@ ipcMain.on("send-message-to-ai", async (event, data) => {
   const send = (channel, payload) => {
     if (!event.sender.isDestroyed()) event.sender.send(channel, payload);
   };
-  const tail = await getResponseWithRetray(maxAttemptsAI, data, text => send("reply-chunk", text));
+  const tail = await getResponseWithRetray(maxAttemptsAI, data, text => send("reply-chunk", text), event.sender.id);
   send("reply-end", tail);
 })
 //!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
@@ -545,7 +555,10 @@ const AI_PANEL_H = 420;
 let aiPanelWin = null;
 
 function closeAiPanelWindow() {
-  if (aiPanelWin && !aiPanelWin.isDestroyed()) aiPanelWin.destroy();
+  if (aiPanelWin && !aiPanelWin.isDestroyed()) {
+    histories.delete(aiPanelWin.webContents.id); //id надо взять до destroy
+    aiPanelWin.destroy();
+  }
   aiPanelWin = null;
 }
 
