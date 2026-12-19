@@ -13,9 +13,10 @@ let API_KEY;
 let ai;
 let history = [];
 const models = [
-  { name: "gemini-3.7-flash", thinkingLevel: ThinkingLevel.LOW },
-  { name: "gemini-3.5-flash-lite", thinkingLevel: ThinkingLevel.MINIMAL }
+  { name: "gemini-3.5-flash-lite", thinkingLevel: ThinkingLevel.MINIMAL },
+  { name: "gemini-3.6-flash", thinkingLevel: ThinkingLevel.MINIMAL }
 ];
+const FIRST_CHUNK_TIMEOUT = 20000;
 const MAX_HISTORY_MESSAGES = 12;
 //Мною было добавлено даполнительную ии модель что бы в случае не сработки первой, дублировалось на вторую.
 //getResponse getResponseWithRetray
@@ -428,12 +429,12 @@ ipcMain.handle("generate-chat-title", async (event, data) => {
   if (!ai || !data) return null;
   try {
     const res = await ai.models.generateContent({
-      model: models[1].name, // lite модель, чтобы не тратить лимит основной
+      model: models[0].name, // lite модель, чтобы не тратить лимит основной
       contents:
         "Write a title for this conversation: 3 to 5 words, in English only, " +
         "no quotes, no punctuation at the end. Reply with the title only.\n\n" +
         `User: ${String(data.user).slice(0, 500)}\nAssistant: ${String(data.reply).slice(0, 500)}`,
-      config: { thinkingConfig: { thinkingLevel: models[1].thinkingLevel } }
+      config: { thinkingConfig: { thinkingLevel: models[0].thinkingLevel } }
     });
     const title = (res.text || "").split("\n")[0].replace(/["'*#`]/g, "").replace(/[.!?:;,]+$/, "").trim();
     return title ? title.slice(0, 40) : null;
@@ -447,39 +448,67 @@ function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+//уменьшает картинку перед отправкой
+async function prepareImage(dataUrl) {
+  const input = Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");
+  const output = await sharp(input)
+    .resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true })
+    .flatten({ background: "#ffffff" })
+    .jpeg({ quality: 85 })
+    .toBuffer();
+  return { inlineData: { mimeType: "image/jpeg", data: output.toString("base64") } };
+}
+
 async function getResponse(userMessage, modelCfg, onChunk) {
   const { text: prompt, image } = userMessage;
   const parts = [{ text: prompt }];
-  if (image) {
-    const [meta, base64] = image.split(",");
-    parts.push({ inlineData: { mimeType: meta.slice(5, meta.indexOf(";")), data: base64 } });
-  }
+  if (image) parts.push(await prepareImage(image));
   const userMsg = { role: "user", parts };
-  const stream = await ai.models.generateContentStream({
-    model: modelCfg.name,
-    contents: [...history, userMsg],
-    config: { thinkingConfig: { thinkingLevel: modelCfg.thinkingLevel } }
-  });
+  // в памяти остается только последняя картинка
+  const past = image
+    ? history.map(m => ({ ...m, parts: m.parts.filter(p => !p.inlineData) }))
+    : history;
 
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FIRST_CHUNK_TIMEOUT);
+  const startedAt = Date.now();
   let reply = "";
-  for await (const chunk of stream) {
-    const text = chunk.text;
-    if (text) {
+
+  try {
+    const stream = await ai.models.generateContentStream({
+      model: modelCfg.name,
+      contents: [...past, userMsg],
+      config: {
+        thinkingConfig: { thinkingLevel: modelCfg.thinkingLevel },
+        abortSignal: controller.signal
+      }
+    });
+    for await (const chunk of stream) {
+      const text = chunk.text;
+      if (!text) continue;
+      if (!reply) {
+        clearTimeout(timer);
+        console.log(`${modelCfg.name}: first chunk in ${Date.now() - startedAt} ms`);
+      }
       reply += text;
       onChunk(text);
     }
+  } catch (err) {
+    if (controller.signal.aborted) err.timedOut = true;
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
 
-  history.push(userMsg);
-  history.push({ role: "model", parts: [{ text: reply }] });
-  if (history.length > MAX_HISTORY_MESSAGES) {
-    history = history.slice(-MAX_HISTORY_MESSAGES);
-  }
+  if (!reply) throw new Error("Empty reply");
+  history = [...past, userMsg, { role: "model", parts: [{ text: reply }] }].slice(-MAX_HISTORY_MESSAGES);
   return reply;
 }
 
 async function getResponseWithRetray(maxAttemptsAI, data, onChunk) {
+  if (!ai) return "Add your Gemini API key in Settings.";
   let started = false;
+  let lastError = "";
   const emit = text => { started = true; onChunk(text); };
 
   for (const modelCfg of models) {
@@ -488,15 +517,15 @@ async function getResponseWithRetray(maxAttemptsAI, data, onChunk) {
         await getResponse(data, modelCfg, emit);
         return null;
       } catch (err) {
-        console.warn(`${modelCfg.name}: error ${err.status}, attempt ${attempt} from ${maxAttemptsAI}`);
+        console.warn(`${modelCfg.name}: ${err.status || err.message}, attempt ${attempt} from ${maxAttemptsAI}`);
         if (started) return "\n\n…(connection lost)";
-        if (err.status == 429) break;
-        if (err.status != 500 && err.status != 503) return `Error ${err.status}`;
-        await sleep(attempt * 500);
+        lastError = err.timedOut ? "timeout" : String(err.status || err.message);
+        if (err.status !== 500 && err.status !== 503) break;
+        if (attempt < maxAttemptsAI) await sleep(500);
       }
     }
   }
-  return "We have some problems with server, try again later...";
+  return `AI is unavailable (${lastError}), try again later.`;
 }
 
 ipcMain.on("send-message-to-ai", async (event, data) => {
