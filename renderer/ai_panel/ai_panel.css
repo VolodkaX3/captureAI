@@ -62,7 +62,7 @@ html, body { background: #00051b; }
     position: absolute;
     left: 12px;
     top: 48px;
-    width: 130px;
+    width: 180px; /*130*/
     padding: 5px;
     background: #0d1230;
     border: 1px solid rgba(255, 255, 255, 0.1);
@@ -80,6 +80,7 @@ html, body { background: #00051b; }
     border-radius: 8px;
     font-size: 12px;
     cursor: pointer;
+    white-space: nowrap;
 }
 .menu-item:hover { background: #3a3f6c; }
 .menu-item .check { width: 12px; height: 12px; visibility: hidden; fill: none; stroke: currentColor; stroke-width: 3; }

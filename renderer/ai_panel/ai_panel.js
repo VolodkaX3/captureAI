@@ -7,22 +7,60 @@ const additionalBtn = document.getElementById("additional-btn");
 const additionalMenu = document.getElementById("additional-menu");
 const downloadBtn = document.getElementById("download-btn");
 
+const OPTIONS_KEY = "aiPanelOptions";
+
 const menuItems = [
-    { label: "Item One", checked: true },
-    { label: "Item Two", checked: false },
-    { label: "Item Three", checked: true },
-    { label: "Item Four", checked: false },
-    { label: "Item Five", checked: false },
-    { label: "Item Six", checked: true },
-    { label: "Item Seven", checked: false },
-    { label: "Item Eight", checked: true },
-    { label: "Item Nine", checked: true }
+    { label: "New chat", action: startNewChat },
+    { key: "short", label: "Short answers", checked: false },
+    { key: "steps", label: "Step by step", checked: false },
+    { key: "simple", label: "Simple words", checked: false },
+    { key: "codeOnly", label: "Code only", checked: false },
+    { key: "myLang", label: "Reply in my language", checked: false },
+    { key: "autoAttach", label: "Auto-attach selection", checked: false },
+    { key: "autoCopy", label: "Auto-copy answer", checked: false },
+    { key: "smart", label: "Smart model", checked: false }
 ];
+
+const CONFLICTS = {
+    short: ["steps"],
+    steps: ["short", "codeOnly"],
+    simple: ["codeOnly"],
+    codeOnly: ["steps", "simple"]
+};
 
 const CHECK_SVG =
     '<svg class="check" viewBox="0 0 24 24">' +
     '<path d="M4 12.5l5 5L20 6.5"></path>' +
     '</svg>';
+
+try {
+    const saved = JSON.parse(localStorage.getItem(OPTIONS_KEY)) || {};
+    menuItems.forEach(item => {
+        if (item.key && typeof saved[item.key] === "boolean") item.checked = saved[item.key];
+    });
+} catch (err) {
+    console.error("Could not load options:", err);
+}
+
+function getOptions() {
+    return Object.fromEntries(menuItems.filter(i => i.key).map(i => [i.key, i.checked]));
+}
+
+function toggleOption(item) {
+    item.checked = !item.checked;
+    if (item.checked) {
+        menuItems.forEach(other => {
+            if (CONFLICTS[item.key]?.includes(other.key)) other.checked = false;
+        });
+    }
+    try {
+        localStorage.setItem(OPTIONS_KEY, JSON.stringify(getOptions()));
+    } catch (err) {
+        console.error("Could not save options:", err);
+    }
+    renderMenu();
+    if (item.key === "autoAttach" && item.checked) applyAutoAttach();
+}
 
 function renderMenu() {
     additionalMenu.innerHTML = "";
@@ -31,12 +69,30 @@ function renderMenu() {
         el.className = "menu-item" + (item.checked ? " checked" : "");
         el.innerHTML = CHECK_SVG + '<span class="label"></span>';
         el.querySelector(".label").textContent = item.label;
-        el.addEventListener("click", () => {
-            item.checked = !item.checked;
-            el.classList.toggle("checked", item.checked);
+        el.addEventListener("click", e => {
+            e.stopPropagation();
+            if (!item.action) return toggleOption(item);
+            setMenuOpen(false);
+            item.action();
         });
         additionalMenu.appendChild(el);
     });
+}
+
+function startNewChat() {
+    if (replyBubble) return;
+    window.api.newChat();
+    chatMessages.innerHTML = "";
+    chatInput.value = "";
+    replyText = "";
+    setAttach(null);
+    applyAutoAttach();
+}
+
+async function applyAutoAttach() {
+    if (!getOptions().autoAttach || attachedImage || chatMessages.children.length) return;
+    const image = await window.api.getSelectionImage();
+    if (image) setAttach(image);
 }
 
 function setMenuOpen(open) {
@@ -96,6 +152,7 @@ document.getElementById("attach-remove").addEventListener("click", () => setAtta
 // чат
 let replyBubble = null; // пузырь ответа, пока он печатается
 let replyText = "";
+let replyFailed = false;
 
 function addBubble(role) {
     const bubble = document.createElement("div");
@@ -121,7 +178,8 @@ function sendToAI(prompt, image, shownText = prompt) {
     replyBubble = addBubble("ai loading");
     replyBubble.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div>';
     setBusy(true);
-    window.api.sendMessageToAI({ text: prompt, image });
+    replyFailed = false;
+    window.api.sendMessageToAI({ text: prompt, image, ...getOptions() });
 }
 
 chatForm.addEventListener("submit", e => {
@@ -229,6 +287,7 @@ function showReply(chunk) {
 
 window.api.onReplyChunk(showReply);
 window.api.onReplyError(info => {
+    replyFailed = true;
     if (replyBubble && !replyText) replyBubble.remove();
     showNotice(info);
 });
@@ -237,6 +296,9 @@ window.api.onReplyEnd(tail => {
     showReply(tail || "");
     replyBubble = null;
     setBusy(false);
+    if (getOptions().autoCopy && !replyFailed && replyText) {
+        navigator.clipboard.writeText(replyText).catch(err => console.error("Could not copy:", err));
+    }
 });
 
 chatMessages.addEventListener("click", async e => {
@@ -246,3 +308,5 @@ chatMessages.addEventListener("click", async e => {
     btn.textContent = "Copied";
     setTimeout(() => (btn.textContent = "Copy"), 1200);
 });
+
+applyAutoAttach();

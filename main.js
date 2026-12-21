@@ -574,6 +574,13 @@ async function getResponse(userMessage, modelCfg, onChunk, senderId) {
     ? history.map(m => ({ ...m, parts: m.parts.filter(p => !p.inlineData) }))
     : history;
 
+  const hints = [];
+  if (userMessage.short) hints.push("Answer briefly, only the essentials.");
+  if (userMessage.steps) hints.push("Explain the solution step by step.");
+  if (userMessage.simple) hints.push("Use simple words and avoid complex terms.");
+  if (userMessage.codeOnly) hints.push("For coding questions, reply with code only, without explanations.");
+  if (userMessage.myLang) hints.push("Reply in the language of the user's message, not the language of the screenshot.");
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FIRST_CHUNK_TIMEOUT);
   const startedAt = Date.now();
@@ -585,6 +592,7 @@ async function getResponse(userMessage, modelCfg, onChunk, senderId) {
       contents: [...past, userMsg],
       config: {
         thinkingConfig: { thinkingLevel: modelCfg.thinkingLevel },
+        systemInstruction: hints.join(" ") || undefined,
         abortSignal: controller.signal
       }
     });
@@ -621,7 +629,8 @@ async function getResponseWithRetray(maxAttemptsAI, data, onChunk, senderId) {
   let lastError = null;
   const emit = text => { started = true; onChunk(text); };
 
-  for (const modelCfg of models) {
+  const order = data.smart ? [...models].reverse() : models;
+  for (const modelCfg of order) {
     for (let attempt = 1; attempt <= maxAttemptsAI; attempt++) {
       try {
         await getResponse(data, modelCfg, emit, senderId);
