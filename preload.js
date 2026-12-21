@@ -26,6 +26,11 @@ contextBridge.exposeInMainWorld('api', {
   //onReplyFromAI: callback => ipcRenderer.on("reply-from-ai", (event, data) => callback(data)),
   onReplyChunk: callback => ipcRenderer.on("reply-chunk", (event, data) => callback(data)),
   onReplyEnd: callback => ipcRenderer.on("reply-end", (event, data) => callback(data)),
+  onReplyError: callback => ipcRenderer.on("reply-error", (event, data) => callback(data)),
+
+  // окошки ошибок
+  noticeAction: id => ipcRenderer.send("notice-action", id),
+  onOpenSettings: callback => ipcRenderer.on("open-settings-panel", () => callback()),
 
   // AI panel
   toggleAiPanel: pos => ipcRenderer.send("toggle-ai-panel", pos),

@@ -1,6 +1,8 @@
 import { formatMarkdown } from "./markdown.js";
 import { createChatHistory } from "./history.js";
 import "./settings.js";
+import { initNotices, showNotice } from "./notice.js";
+initNotices(document.getElementById("panel"));
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     window.api.hideOverlay();
@@ -45,6 +47,9 @@ settingsPanel.addEventListener('animationend', (e) => {
 
 document.getElementById("btn-settings").addEventListener("click", () => togglePanel(settingsPanel, openSettings, closeSettings));
 document.getElementById('btn-settings-close').addEventListener('click', closeSettings);
+window.api.onOpenSettings(() => {
+  if (settingsPanel.classList.contains("hidden") || settingsPanel.classList.contains("closing")) openSettings();
+});
 
 // Чтобы подключить новую кнопку:
 // document.getElementById('btn-yourid').addEventListener('click', () => { ... });
@@ -201,7 +206,7 @@ attachFile.addEventListener("change", () => {
   if (!file) return;
   if (file.size > MAX_IMAGE_SIZE) {
     clearAttach();
-    renderMessage("Your photo is bigger than 4 MB", "ai");
+    showNotice({ type: "error", title: "Photo is too large", text: "Choose an image smaller than 4 MB." });
     return;
   }
   const reader = new FileReader();
@@ -267,6 +272,17 @@ window.api.onReplyChunk(chunk => {
   saveChatLog();
 });
 
+let replyFailed = false;
+
+window.api.onReplyError(info => {
+  replyFailed = true;
+  if (typingBubble) {
+    typingBubble.remove();
+    typingBubble = null;
+  }
+  showNotice(info);
+});
+
 window.api.onReplyEnd(tail => {
   if (typingBubble) {
     typingBubble.classList.remove('loading');
@@ -288,7 +304,8 @@ window.api.onReplyEnd(tail => {
   streamBubble = null;
   streamText = "";
   streamLogEntry = null;
-  chatStore?.replyDone(!tail);
+  chatStore?.replyDone(!tail && !replyFailed); //название чата не генерирует после ошибки
+  replyFailed = false;
 });
 
 // показать выбранный чат из истории

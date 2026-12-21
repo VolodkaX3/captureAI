@@ -1,0 +1,86 @@
+.notice {
+  --tone: #ff8fa3;
+  --tone-bg: rgba(255, 143, 163, 0.14);
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  z-index: 50;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 10px 12px 12px;
+  border-radius: 14px;
+  background: #242942;
+  box-shadow:
+    inset 7px 7px 16px rgba(0, 0, 0, 0.3),
+    inset -2px -2px 8px rgba(255, 255, 255, 0.025),
+    0 10px 24px rgba(0, 0, 0, 0.45);
+  color: #cfd3e6;
+  font-family: "Plus Jakarta Sans", sans-serif;
+  -webkit-app-region: no-drag;
+  animation: notice-in calc(0.22s / var(--speed-window, 1)) ease-out both;
+}
+body > .notice { position: fixed; }
+
+.notice.closing { animation: notice-out calc(0.16s / var(--speed-window, 1)) ease-in both; }
+
+.notice.key { --tone: #9b98d9; --tone-bg: rgba(155, 152, 217, 0.16); }
+.notice.outdated { --tone: #f0b86e; --tone-bg: rgba(240, 184, 110, 0.14); }
+
+.notice-icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--tone-bg);
+  color: var(--tone);
+}
+.notice-icon svg { width: 20px; height: 20px; }
+
+.notice-body { flex: 1; min-width: 0; padding-top: 1px; }
+.notice-title { font-size: 13px; font-weight: 700; color: #f1f1f6; }
+.notice-text { margin-top: 2px; font-size: 12px; line-height: 1.45; color: #a9acd0; }
+
+.notice-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.notice-btn {
+  height: 28px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 14px;
+  font: 600 12px "Plus Jakarta Sans", sans-serif;
+  color: #cfd3e6;
+  background: #1c223e;
+  box-shadow: inset 2px 2px 5px rgba(0, 0, 0, 0.5), inset -1px -1px 3px rgba(255, 255, 255, 0.035);
+  cursor: pointer;
+  transition: transform calc(0.12s / var(--speed-buttons, 1)) ease, filter calc(0.12s / var(--speed-buttons, 1)) ease;
+}
+.notice-btn:first-child { color: #00051b; background: var(--tone); box-shadow: none; }
+.notice-btn:hover { filter: brightness(1.15); }
+.notice-btn:active { transform: scale(0.95); }
+
+.notice-close {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #8a88b3;
+  font-size: 11px;
+  cursor: pointer;
+  transition: color 0.12s ease, background 0.12s ease;
+}
+.notice-close:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+
+@keyframes notice-in {
+  from { opacity: 0; transform: translateY(-12px) scale(0.97); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes notice-out {
+  from { opacity: 1; transform: none; }
+  to   { opacity: 0; transform: translateY(-8px) scale(0.97); }
+}

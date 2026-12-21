@@ -1,4 +1,7 @@
 import { formatMarkdown } from "../markdown.js";
+import { initNotices, showNotice } from "../notice.js";
+
+initNotices(document.body);
 
 const additionalBtn = document.getElementById("additional-btn");
 const additionalMenu = document.getElementById("additional-menu");
@@ -225,6 +228,10 @@ function showReply(chunk) {
 }
 
 window.api.onReplyChunk(showReply);
+window.api.onReplyError(info => {
+    if (replyBubble && !replyText) replyBubble.remove();
+    showNotice(info);
+});
 
 window.api.onReplyEnd(tail => {
     showReply(tail || "");

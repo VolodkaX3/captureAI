@@ -1,5 +1,5 @@
 const { GoogleGenAI, ThinkingLevel } = require('@google/genai');
-const { app, BrowserWindow, globalShortcut, ipcMain, screen, Tray, nativeImage, Menu } = require('electron');
+const { app, BrowserWindow, globalShortcut, ipcMain, screen, Tray, nativeImage, Menu, shell } = require("electron");
 const path = require('path');
 const fs = require("fs");
 const screenshot = require("screenshot-desktop");
@@ -453,11 +453,98 @@ ipcMain.handle("generate-chat-title", async (event, data) => {
   }
 });
 
+const NOTICES = {
+  "no-key": {
+    type: "key",
+    title: "API key is missing",
+    text: "Add your free Gemini API key in Settings to start chatting.",
+    actions: ["open-settings", "get-key"]
+  },
+  "bad-key": {
+    type: "key",
+    title: "API key was rejected",
+    text: "Google did not accept this key. Check that it is copied fully, without spaces.",
+    actions: ["open-settings", "get-key"]
+  },
+  "rate-limit": {
+    type: "error",
+    title: "Free limit reached",
+    text: "Too many requests. Wait a minute and try again. The daily free quota resets at midnight Pacific time.",
+    actions: []
+  },
+  "overloaded": {
+    type: "error",
+    title: "Gemini is busy",
+    text: "Google servers are overloaded right now. Try again in a few seconds.",
+    actions: []
+  },
+  "timeout": {
+    type: "error",
+    title: "No response",
+    text: "Gemini did not answer in time. Check your connection and try again.",
+    actions: []
+  },
+  "network": {
+    type: "error",
+    title: "No internet connection",
+    text: "Could not reach Google. Check your connection and try again.",
+    actions: []
+  },
+  "blocked": {
+    type: "error",
+    title: "Answer was blocked",
+    text: "Gemini refused to answer this request. Try rephrasing it or use another screenshot.",
+    actions: []
+  },
+  "empty": {
+    type: "error",
+    title: "Empty answer",
+    text: "Gemini returned nothing. Try again or rephrase your question.",
+    actions: []
+  },
+  "bad-image": {
+    type: "error",
+    title: "Image problem",
+    text: "This image could not be processed. Try another screenshot or photo.",
+    actions: []
+  },
+  "connection-lost": {
+    type: "error",
+    title: "Connection lost",
+    text: "The answer was cut off. Ask again to get the full reply.",
+    actions: []
+  },
+  "unknown": {
+    type: "error",
+    title: "Something went wrong",
+    text: "Unexpected error. Try again.",
+    actions: []
+  }
+};
+
+function noticeFor(code) {
+  return { code, ...(NOTICES[code] || NOTICES.unknown) };
+}
+
+function classifyError(err) {
+  const status = err && err.status;
+  const text = `${(err && err.message) || ""} ${(err && err.cause && err.cause.code) || ""}`;
+
+  if (err && err.code === "blocked") return noticeFor("blocked");
+  if (err && err.code === "bad-image") return noticeFor("bad-image");
+  if (err && err.timedOut) return noticeFor("timeout");
+  if (status === 429) return noticeFor("rate-limit");
+  if (status === 401 || status === 403 || /API_KEY_INVALID|API key not valid/i.test(text)) return noticeFor("bad-key");
+  if (status >= 500) return noticeFor("overloaded");
+  if (!status && /fetch failed|ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|network/i.test(text)) return noticeFor("network");
+  if (err && err.message === "Empty reply") return noticeFor("empty");
+  return noticeFor("unknown");
+}
+
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-//уменьшает картинку перед отправкой
 async function prepareImage(dataUrl) {
   const input = Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");
   const output = await sharp(input)
@@ -471,10 +558,18 @@ async function prepareImage(dataUrl) {
 async function getResponse(userMessage, modelCfg, onChunk, senderId) {
   const { text: prompt, image } = userMessage;
   const parts = [{ text: prompt }];
-  if (image) parts.push(await prepareImage(image));
+    if (image) {
+    try {
+      parts.push(await prepareImage(image));
+    } catch (err) {
+      console.error(`Error in preparing image: ${err.message}`);
+      const e = new Error("Bad image");
+      e.code = "bad-image";
+      throw e;
+    }
+  }
   const userMsg = { role: "user", parts };
   const history = histories.get(senderId) || [];
-  // в памяти остается только последняя картинка
   const past = image
     ? history.map(m => ({ ...m, parts: m.parts.filter(p => !p.inlineData) }))
     : history;
@@ -494,6 +589,11 @@ async function getResponse(userMessage, modelCfg, onChunk, senderId) {
       }
     });
     for await (const chunk of stream) {
+      if (chunk.promptFeedback?.blockReason) {
+        const e = new Error("Blocked");
+        e.code = "blocked";
+        throw e;
+      }
       const text = chunk.text;
       if (!text) continue;
       if (!reply) {
@@ -516,9 +616,9 @@ async function getResponse(userMessage, modelCfg, onChunk, senderId) {
 }
 
 async function getResponseWithRetray(maxAttemptsAI, data, onChunk, senderId) {
-  if (!ai) return "Add your Gemini API key in Settings.";
+  if (!ai) return noticeFor("no-key");
   let started = false;
-  let lastError = "";
+  let lastError = null;
   const emit = text => { started = true; onChunk(text); };
 
   for (const modelCfg of models) {
@@ -528,14 +628,16 @@ async function getResponseWithRetray(maxAttemptsAI, data, onChunk, senderId) {
         return null;
       } catch (err) {
         console.warn(`${modelCfg.name}: ${err.status || err.message}, attempt ${attempt} from ${maxAttemptsAI}`);
-        if (started) return "\n\n…(connection lost)";
-        lastError = err.timedOut ? "timeout" : String(err.status || err.message);
+        if (started) return noticeFor("connection-lost");
+        lastError = err;
+        const info = classifyError(err);
+        if (info.code === "blocked" || info.code === "bad-key" || info.code === "bad-image") return info;
         if (err.status !== 500 && err.status !== 503) break;
         if (attempt < maxAttemptsAI) await sleep(500);
       }
     }
   }
-  return `AI is unavailable (${lastError}), try again later.`;
+  return classifyError(lastError);
 }
 
 ipcMain.on("send-message-to-ai", async (event, data) => {
@@ -543,8 +645,9 @@ ipcMain.on("send-message-to-ai", async (event, data) => {
   const send = (channel, payload) => {
     if (!event.sender.isDestroyed()) event.sender.send(channel, payload);
   };
-  const tail = await getResponseWithRetray(maxAttemptsAI, data, text => send("reply-chunk", text), event.sender.id);
-  send("reply-end", tail);
+  const failure = await getResponseWithRetray(maxAttemptsAI, data, text => send("reply-chunk", text), event.sender.id);
+  if (failure) send("reply-error", failure);
+  send("reply-end", null);
 })
 //!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 
@@ -638,4 +741,16 @@ ipcMain.on("save-settings", (event, patch) => {
     app.setLoginItemSettings({ openAtLogin: patch.launchAtLogin, ...loginOptions() });
   }
   saveSettings();
+});
+
+//кнопки в окошках ошибок
+ipcMain.on("notice-action", (event, id) => {
+  if (id === "get-key") {
+    shell.openExternal("https://aistudio.google.com/apikey");
+  } else if (id === "open-settings") {
+    if (!overlayWindow || overlayWindow.isDestroyed()) createOverlayWindow();
+    if (!overlayWindow.isVisible()) overlayWindow.show();
+    overlayWindow.focus();
+    overlayWindow.webContents.send("open-settings-panel");
+  }
 });
