@@ -171,6 +171,15 @@ function addChatMessage(text, role) {
 }
 
 let typingBubble = null;
+const chatSendBtn = chatForm.querySelector(".chat-send-btn");
+
+function isBusy() {
+  return Boolean(typingBubble || streamBubble);
+}
+
+function updateSendBtn() {
+  chatSendBtn.disabled = isBusy();
+}
 
 function showTypingIndicator() {
   chatEmptyState.style.display = 'none';
@@ -228,6 +237,7 @@ document.getElementById("btn-new-chat").addEventListener("click", () => {
 
 chatForm.addEventListener('submit', (e) => {
   e.preventDefault();
+  if (isBusy()) return;
   const image = attachedImage;
   const text = chatInput.value.trim() || (image ? "What's in this photo?" : "");
   if (!text) return;
@@ -242,6 +252,7 @@ chatForm.addEventListener('submit', (e) => {
   chatInput.value = '';
   clearAttach();
   showTypingIndicator();
+  updateSendBtn();
   window.api.sendMessageToAI({ text, image });
 });
 
@@ -306,6 +317,7 @@ window.api.onReplyEnd(tail => {
   streamLogEntry = null;
   chatStore?.replyDone(!tail && !replyFailed); //название чата не генерирует после ошибки
   replyFailed = false;
+  updateSendBtn();
 });
 
 // показать выбранный чат из истории

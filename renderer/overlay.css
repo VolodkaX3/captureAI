@@ -464,6 +464,13 @@ html, body {
 .tool-btn:hover, .chat-send-btn:hover { filter: brightness(1.2); }
 .tool-btn:active, .chat-send-btn:active { transform: scale(0.95); }
 
+.chat-send-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+  filter: none;
+  transform: none;
+}
+
 #attach-preview { position: relative; width: fit-content; }
 #attach-preview[hidden] { display: none; }
 #attach-thumb {
