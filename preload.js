@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('api', {
   makeScreenshot: () => ipcRenderer.send("make-screenshot"),
   onScreenshotCapture: callback => ipcRenderer.on("screenshot-capture", (event, data) => callback(data)),
   cutSelection: rect => ipcRenderer.invoke("cut-selection", rect),
+  extractText: () => ipcRenderer.invoke("extract-text"),
+  copyText: text => ipcRenderer.send("copy-text", text),
 
   // chat
   newChat: () => ipcRenderer.send("new-chat"),

@@ -9,8 +9,8 @@ const clickWrapper = document.querySelector("#clickWrapper");
 //из index.html
 const selectionPanel = document.querySelector("#selection-panel");
 
-const minSizeX = 50;
-const minSizeY = 50;
+const minSizeX = 20;
+const minSizeY = 20;
 
 let isMouseDown = false;
 
@@ -77,6 +77,7 @@ function selectionRect() {
 clickWrapper.addEventListener("mousedown", event => {
     
     cutBtn?.classList.remove("active");
+    resetTextCopy();
 
     selectionPanel.classList.add("hidden");
     const x = Math.min(event.clientX, bg.offsetWidth);
@@ -140,4 +141,110 @@ document.querySelector("#search-btn").addEventListener("click", () => {
     let x = contentX + r.right + GAP + SIDE_PANEL_W + GAP;
     if (x + PANEL_W > window.screen.width - GAP) x = contentX + r.left - GAP - PANEL_W;
     window.api.toggleAiPanel({ x, y: contentY + r.top });
+});
+
+//copytext
+const textBtn = document.querySelector("#text-btn");
+const textCard = document.querySelector("#text-card");
+const textOutput = document.querySelector("#text-output");
+const copyBtn = document.querySelector("#text-copy");
+const statusBox = document.querySelector("#status");
+
+const CHECK_ICON = '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>';
+
+let textRequest = 0;
+let statusTimer = null;
+let closeTimer = null;
+
+function showStatus(message, { loading = false, ok = false } = {}) {
+    clearTimeout(statusTimer);
+    statusBox.innerHTML = loading ? '<span class="dots"><i></i><i></i><i></i></span>' : ok ? CHECK_ICON : "";
+    const label = document.createElement("span");
+    label.textContent = message;
+    statusBox.append(label);
+    statusBox.className = ok ? "ok" : "";
+
+    const b = textBtn.getBoundingClientRect();
+    const panel = selectionPanel.getBoundingClientRect();
+    let left = panel.right + 8;
+    if (left + statusBox.offsetWidth > window.innerWidth) left = panel.left - statusBox.offsetWidth - 8;
+    statusBox.style.left = `${Math.max(8, left)}px`;
+    statusBox.style.top = `${b.top + (b.height - statusBox.offsetHeight) / 2}px`;
+
+    if (!loading) statusTimer = setTimeout(hideStatus, ok ? 1500 : 4000);
+}
+
+function hideStatus() {
+    clearTimeout(statusTimer);
+    statusBox.className = "hidden";
+}
+
+function closeTextCard() {
+    clearTimeout(closeTimer);
+    textCard.classList.add("hidden");
+    copyBtn.classList.remove("done");
+}
+
+function resetTextCopy() {
+    textRequest++;
+    textBtn.classList.remove("busy");
+    closeTextCard();
+    hideStatus();
+}
+
+function showTextCard(text) {
+    textOutput.value = text;
+    textCard.classList.remove("hidden");
+    textOutput.scrollTop = 0;
+    const r = selection.getBoundingClientRect();
+    const GAP = 10;
+    const panelBottom = selectionPanel.getBoundingClientRect().bottom;
+    let top = Math.max(r.bottom, panelBottom) + GAP;
+    if (top + textCard.offsetHeight > window.innerHeight) top = r.top - textCard.offsetHeight - GAP;
+    const left = Math.min(r.left, window.innerWidth - textCard.offsetWidth - GAP);
+    textCard.style.top = `${Math.max(GAP, top)}px`;
+    textCard.style.left = `${Math.max(GAP, left)}px`;
+}
+
+textBtn.addEventListener("click", async () => {
+    if (textBtn.classList.contains("busy")) return;
+    const request = ++textRequest;
+    textBtn.classList.add("busy");
+    closeTextCard();
+    showStatus("Reading text", { loading: true });
+
+    try {
+        const png = await window.api.cutSelection(selectionRect());
+        const result = png ? await window.api.extractText() : null;
+        if (request !== textRequest) return;
+
+        if (!result) showStatus("Could not read this area");
+        else if (result.error) showStatus(`${result.error.title}. ${result.error.text}`);
+        else if (!result.text) showStatus("No text found");
+        else if (result.preview) {
+            hideStatus();
+            showTextCard(result.text);
+        } else {
+            window.api.copyText(result.text);
+            showStatus("Copied", { ok: true });
+        }
+    } catch (err) {
+        console.error("Error in copying text:", err);
+        if (request === textRequest) showStatus("Something went wrong");
+    } finally {
+        if (request === textRequest) textBtn.classList.remove("busy");
+    }
+});
+
+copyBtn.addEventListener("click", () => {
+    window.api.copyText(textOutput.value);
+    copyBtn.classList.add("done");
+    clearTimeout(closeTimer);
+    closeTimer = setTimeout(closeTextCard, 800);
+});
+
+document.querySelector("#text-close").addEventListener("click", closeTextCard);
+
+document.addEventListener("keydown", e => {
+    if (e.key === "Escape") closeTextCard();
 });

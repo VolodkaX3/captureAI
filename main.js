@@ -1,5 +1,5 @@
 const { GoogleGenAI, ThinkingLevel } = require('@google/genai');
-const { app, BrowserWindow, globalShortcut, ipcMain, screen, Tray, nativeImage, Menu, shell } = require("electron");
+const { app, BrowserWindow, globalShortcut, ipcMain, screen, Tray, nativeImage, Menu, shell, clipboard } = require("electron");
 const path = require('path');
 const fs = require("fs");
 const screenshot = require("screenshot-desktop");
@@ -28,7 +28,8 @@ const DEFAULT_SETTINGS = {
   speedWindow: 1,
   speedButtons: 1,
   speedMessages: 1,
-  alwaysOnTop: true
+  alwaysOnTop: true,
+  textPreview: true
 };
 let settings = { ...DEFAULT_SETTINGS };
 
@@ -750,6 +751,7 @@ ipcMain.on("save-settings", (event, patch) => {
       overlayWindow.setAlwaysOnTop(settings.alwaysOnTop, "screen-saver");
     }
   }
+  if (typeof patch.textPreview === "boolean") settings.textPreview = patch.textPreview;
   if (typeof patch.launchAtLogin === "boolean") {
     app.setLoginItemSettings({ openAtLogin: patch.launchAtLogin, ...loginOptions() });
   }
@@ -766,4 +768,42 @@ ipcMain.on("notice-action", (event, id) => {
     overlayWindow.focus();
     overlayWindow.webContents.send("open-settings-panel");
   }
+});
+
+//textcopy
+const OCR_PROMPT =
+  "Extract all text from this image exactly as written. Keep line breaks and indentation. " +
+  "Do not translate, explain or add markdown. If there is no text, reply with nothing.";
+
+ipcMain.handle("extract-text", async () => {
+  if (!ai) return { error: noticeFor("no-key") };
+  if (!croppedImage) return { error: noticeFor("bad-image") };
+
+  const image = { inlineData: { mimeType: "image/png", data: croppedImage.toString("base64") } };
+  let lastError = null;
+
+  for (const modelCfg of models) {
+    try {
+      const res = await ai.models.generateContent({
+        model: modelCfg.name,
+        contents: [{ role: "user", parts: [{ text: OCR_PROMPT }, image] }],
+        config: {
+          thinkingConfig: { thinkingLevel: modelCfg.thinkingLevel },
+          abortSignal: AbortSignal.timeout(FIRST_CHUNK_TIMEOUT)
+        }
+      });
+      const text = (res.text || "").replace(/^```.*\n|\n?```$/g, "").trimEnd();
+      return { text, preview: settings.textPreview };
+    } catch (err) {
+      console.warn(`${modelCfg.name}: text extraction failed: ${err.message}`);
+      if (err.name === "TimeoutError" || err.name === "AbortError") err.timedOut = true;
+      lastError = err;
+      if (classifyError(err).code === "bad-key") break;
+    }
+  }
+  return { error: classifyError(lastError) };
+});
+
+ipcMain.on("copy-text", (event, text) => {
+  if (typeof text === "string") clipboard.writeText(text);
 });
