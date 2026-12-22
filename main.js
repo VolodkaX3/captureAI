@@ -556,6 +556,7 @@ async function prepareImage(dataUrl) {
 }
 
 async function getResponse(userMessage, modelCfg, onChunk, senderId) {
+  
   const { text: prompt, image } = userMessage;
   const parts = [{ text: prompt }];
     if (image) {
@@ -574,7 +575,10 @@ async function getResponse(userMessage, modelCfg, onChunk, senderId) {
     ? history.map(m => ({ ...m, parts: m.parts.filter(p => !p.inlineData) }))
     : history;
 
-  const hints = [];
+  const hints = [
+    "Do not use LaTeX. Write formulas and arrows with plain Unicode characters.",
+    "Never use emoji."
+  ];
   if (userMessage.short) hints.push("Answer briefly, only the essentials.");
   if (userMessage.steps) hints.push("Explain the solution step by step.");
   if (userMessage.simple) hints.push("Use simple words and avoid complex terms.");
