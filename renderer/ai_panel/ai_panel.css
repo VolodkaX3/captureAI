@@ -124,3 +124,26 @@ html, body { background: #00051b; }
     from { opacity: 0; transform: translateY(6px) scale(0.97); }
     to   { opacity: 1; transform: none; }
 }
+
+/*пока не надо*/
+.settings-header { border-bottom: none; }
+.menu { border: none; }
+#attach-thumb { border: none; }
+button:focus-visible { outline: none; }
+
+.chat-form,
+.chat-form:focus-within {
+    border: none;
+    background: #0d1230;
+    box-shadow:
+        inset 4px 4px 10px rgba(0, 0, 0, 0.55),
+        inset -2px -2px 6px rgba(255, 255, 255, 0.04);
+}
+
+.top-btn,
+#quick-btn,
+.chat-send-btn {
+    box-shadow:
+        3px 3px 7px rgba(0, 0, 0, 0.5),
+        -2px -2px 5px rgba(255, 255, 255, 0.04);
+}
