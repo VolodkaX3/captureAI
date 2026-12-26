@@ -41,7 +41,12 @@ contextBridge.exposeInMainWorld('api', {
 
   // settings
   getSettings: () => ipcRenderer.invoke("get-settings"),
-  saveSettings: patch => ipcRenderer.send("save-settings", patch)
+  saveSettings: patch => ipcRenderer.send("save-settings", patch),
+
+  // hotkeys
+  setHotkey: (key, accelerator) => ipcRenderer.invoke("set-hotkey", { key, accelerator }),
+  suspendHotkeys: () => ipcRenderer.send("suspend-hotkeys"),
+  resumeHotkeys: () => ipcRenderer.send("resume-hotkeys")
 });
 
 

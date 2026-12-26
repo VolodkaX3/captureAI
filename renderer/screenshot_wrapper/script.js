@@ -246,5 +246,8 @@ copyBtn.addEventListener("click", () => {
 document.querySelector("#text-close").addEventListener("click", closeTextCard);
 
 document.addEventListener("keydown", e => {
-    if (e.key === "Escape") closeTextCard();
+    if (e.key !== "Escape") return;
+//First, the card with the text closes, and then the window itself closes.
+    if (textCard.classList.contains("hidden")) window.close();
+    else closeTextCard();
 });

@@ -29,7 +29,9 @@ const DEFAULT_SETTINGS = {
   speedButtons: 1,
   speedMessages: 1,
   alwaysOnTop: true,
-  textPreview: true
+  textPreview: true,
+  hotkeyShot: "CommandOrControl+Shift+S",
+  hotkeyToggle: "CommandOrControl+Shift+Space"
 };
 let settings = { ...DEFAULT_SETTINGS };
 
@@ -199,10 +201,7 @@ app.whenReady().then(() => {
   loadSettings();
   initAI();
 
-  const registered = globalShortcut.register('CommandOrControl+Shift+Space', toggleOverlay);
-  if (!registered) {
-    console.error('Hotkey registration failed — it may be taken by another app.');
-  }
+  registerHotkeys();
 
   let icon = nativeImage.createFromPath(path.join(__dirname, "img/MainiconW.png"));
   icon = icon.resize({ width: 22, height: 22 });
@@ -301,7 +300,11 @@ async function desktopCapture() {
 
 let screenshotWin;
 let workingImage;
-ipcMain.on("make-screenshot", () => {
+function startScreenshot() {
+  if (screenshotWin && !screenshotWin.isDestroyed()) {
+    if (screenshotWin.isVisible()) screenshotWin.focus();
+    return;
+  }
   let screenshotWindowSettingsData = {};
   const { width, height } = screen.getPrimaryDisplay().workAreaSize;
 
@@ -341,16 +344,22 @@ ipcMain.on("make-screenshot", () => {
   const win = screenshotWin;
 
   win.once("ready-to-show", async () => {
-    overlayWindow.hide();
+    if (overlayWindow) overlayWindow.hide();
     await new Promise(r => setTimeout(r, 150));
 
     const capture = await desktopCapture();
 
-    if (!capture || win.isDestroyed() || screenshotWin !== win) return;
+    if (win.isDestroyed() || screenshotWin !== win) return;
+    if (!capture) {
+      win.destroy();
+      screenshotWin = null;
+      return;
+    }
 
     workingImage = capture.img;
     croppedImage = null;
     win.show();
+    win.focus();
     win.webContents.send("screenshot-capture", capture.htmlDataUrl);
   });
 
@@ -358,7 +367,55 @@ ipcMain.on("make-screenshot", () => {
     updateScreenshotWinPosition();
     event.preventDefault();
   })
-})
+}
+
+ipcMain.on("make-screenshot", startScreenshot);
+
+// ---------- hotkeys ----------
+const HOTKEY_ACTIONS = {
+  hotkeyToggle: toggleOverlay,
+  hotkeyShot: startScreenshot
+};
+
+function registerHotkey(key) {
+  try {
+    return globalShortcut.register(settings[key], () => HOTKEY_ACTIONS[key]());
+  } catch (err) {
+    console.error(`Error in registering hotkey: ${err.message}`);
+    return false;
+  }
+}
+
+function registerHotkeys() {
+  globalShortcut.unregisterAll();
+  for (const key of Object.keys(HOTKEY_ACTIONS)) {
+    if (!registerHotkey(key)) console.error(`Hotkey is taken by another app: ${settings[key]}`);
+  }
+}
+
+ipcMain.on("suspend-hotkeys", () => globalShortcut.unregisterAll());
+ipcMain.on("resume-hotkeys", () => registerHotkeys());
+
+ipcMain.handle("set-hotkey", (event, { key, accelerator }) => {
+  if (!Object.hasOwn(HOTKEY_ACTIONS, key) || typeof accelerator !== "string") {
+    registerHotkeys();
+    return { ok: false, error: "Invalid shortcut" };
+  }
+  const duplicate = Object.keys(HOTKEY_ACTIONS).some(k => k !== key && settings[k] === accelerator);
+  if (duplicate) {
+    registerHotkeys();
+    return { ok: false, error: "Already used by another action" };
+  }
+
+  const previous = settings[key];
+  settings[key] = accelerator;
+  globalShortcut.unregisterAll();
+  const ok = registerHotkey(key);
+  if (ok) saveSettings();
+  else settings[key] = previous;
+  registerHotkeys();
+  return ok ? { ok: true } : { ok: false, error: "This shortcut is taken by another app" };
+});
 
 let croppedImage = null;
 

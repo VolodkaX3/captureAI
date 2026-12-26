@@ -63,6 +63,106 @@ eyeBtn.addEventListener("click", () => {
   eyeBtn.title = show ? "Hide key" : "Show key";
 });
 
+//hotkeys
+const hotkeyBtns = [...panel.querySelectorAll(".s-hotkey")];
+let recording = null;
+
+const KEY_NAMES = {
+  Space: "Space", Insert: "Insert", Delete: "Delete", Home: "Home", End: "End",
+  PageUp: "PageUp", PageDown: "PageDown",
+  ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right",
+  Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Backslash: "\\",
+  Semicolon: ";", Quote: "'", Comma: ",", Period: ".", Slash: "/", Backquote: "`"
+};
+
+//раскладка не должна влиять
+function keyName(code) {
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Digit\d$/.test(code)) return code.slice(5);
+  if (/^Numpad\d$/.test(code)) return `num${code.slice(6)}`;
+  if (/^F([1-9]|1\d|2[0-4])$/.test(code)) return code;
+  return KEY_NAMES[code] || null;
+}
+
+function paintHotkey(btn) {
+  btn.textContent = (btn.dataset.value || "").replace("CommandOrControl", "Ctrl").replaceAll("+", " + ");
+}
+
+function errorBox(btn) {
+  return btn.closest(".s-row").nextElementSibling;
+}
+
+function showHotkeyError(btn, text) {
+  const box = errorBox(btn);
+  box.textContent = text;
+  box.hidden = !text;
+}
+
+function finishRecording() {
+  const btn = recording;
+  recording = null;
+  btn.classList.remove("recording");
+  paintHotkey(btn);
+  btn.blur();
+}
+
+function cancelRecording() {
+  if (!recording) return;
+  finishRecording();
+  window.api.resumeHotkeys();
+}
+
+for (const btn of hotkeyBtns) {
+  btn.addEventListener("click", () => {
+    if (recording === btn) return;
+    cancelRecording();
+    recording = btn;
+    btn.classList.add("recording");
+    btn.textContent = "Press keys…";
+    showHotkeyError(btn, "");
+    window.api.suspendHotkeys();
+  });
+
+  btn.addEventListener("blur", () => {
+    if (recording === btn) cancelRecording();
+  });
+
+  btn.addEventListener("keydown", async e => {
+    if (recording !== btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.code === "Escape") return cancelRecording();
+
+    const key = keyName(e.code);
+    if (!key) return;
+
+    const isFunctionKey = /^F\d+$/.test(key);
+    if (!e.ctrlKey && !e.altKey && !isFunctionKey) {
+      showHotkeyError(btn, "Use Ctrl or Alt together with a key");
+      return;
+    }
+
+    const accelerator = [
+      e.ctrlKey && "CommandOrControl",
+      e.altKey && "Alt",
+      e.shiftKey && "Shift",
+      key
+    ].filter(Boolean).join("+");
+
+    const previous = btn.dataset.value;
+    btn.dataset.value = accelerator;
+    showHotkeyError(btn, "");
+    finishRecording();
+
+    const result = await window.api.setHotkey(btn.dataset.key, accelerator);
+    if (!result.ok) {
+      btn.dataset.value = previous;
+      paintHotkey(btn);
+      showHotkeyError(btn, result.error);
+    }
+  });
+}
+
 async function init() {
   let saved = {};
   try {
@@ -76,6 +176,10 @@ async function init() {
     if (typeof value === "number") slider.value = value;
     paintSlider(slider);
     applySpeed(slider);
+  }
+  for (const btn of hotkeyBtns) {
+    btn.dataset.value = saved[btn.dataset.key] || "";
+    paintHotkey(btn);
   }
   for (const btn of toggles) {
     const value = saved[btn.dataset.key];
